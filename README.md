@@ -70,3 +70,26 @@ helmfile apply -f ./argo/helmfile.yaml
 # Add keycloak authentication
 kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycloak.clientSecret": "<REPLACE_WITH_CLIENT_SECRET>" }}'
 ```
+
+## Argo CD 구조 (app of apps / ApplicationSet)
+
+```
+00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap AppProject + root Application)
+01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의
+02-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
+```
+
+### 02-components 디렉터리 규칙
+
+```
+02-components/<component>/<release>/
+  values.yaml              # 공통 values (upstream chart면 values만, 로컬 chart면 Chart.yaml, templates/도 같은 디렉터리)
+  <cluster>-values.yaml    # 이 파일이 있으면 해당 클러스터에 배포. 반드시 global.cluster: <클러스터명> 포함
+```
+
+- 예약 파라미터는 `release`(ApplicationSet의 릴리스 항목)와 `global`(values 파일의 `global` 키)뿐이다. `global.cluster`는 필수, `global.version`은 클러스터별 chart 버전 override(선택)이다.
+- `appprojects`는 hub 클러스터 전용이라 `<cluster>-values.yaml` 규칙의 예외이다.
+
+### `-addons` 릴리스
+
+`<컴포넌트>-addons`는 본체 컴포넌트(릴리스)가 설치한 CRD에 의존하는 추가 리소스를 담은 이 repo의 로컬 chart다. 본체 릴리스가 Healthy가 된 뒤 다음 wave로 배포된다. 리소스 종류는 `templates/` 아래 하위 디렉터리로 구분한다(예: `cilium-addons/templates/clusterwide-network-policies/`). EKS add-on(AWS 관리형)이나 컴포넌트의 선택 기능과는 무관하다.
