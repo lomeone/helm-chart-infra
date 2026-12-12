@@ -95,3 +95,5 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 `<컴포넌트>-addons`는 본체 컴포넌트(릴리스)가 설치한 CRD에 의존하는 추가 리소스를 담은 이 repo의 로컬 chart다. 본체 릴리스가 Healthy가 된 뒤 다음 wave로 배포된다. 리소스 종류는 `templates/` 아래 하위 디렉터리로 구분한다(예: `cilium-addons/templates/clusterwide-network-policies/`). EKS add-on(AWS 관리형)이나 컴포넌트의 선택 기능과는 무관하다.
 
 Application/ApplicationSet/AppProject 이름은 hub의 `argo` namespace에서 repo 간에 공유된다. 이 repo의 root는 `root-infra`(k8s-chart의 root는 `root-apps`)이며, 새 리소스 이름이 다른 repo와 겹치지 않는지 확인한다.
+
+> 참고: 기존 `istio/helmfile.yaml`의 chart repo 주소(`https://istio-release.storage.googleapis.com/charts`)는 2026-12-16 폐기 대상이며 별도 PR에서 교체한다. 새 구조(`01-application-sets/istio.yaml`)는 `https://blob.istio.io/istio-release/charts`를 사용한다.
