@@ -1,1 +1,2 @@
+# istio/base chart는 이미지를 쓰지 않아 hub/global.hub 설정이 필요 없다(1.30.0 templates에 hub 참조 없음).
 # istio/base chart 기본값 사용. 공통 override가 필요하면 여기에 추가한다.

@@ -1,4 +1,5 @@
 # Istio ambient (gateway-api CRD, base, istiod, cni, ztunnel, gateway, addons)
+# Istio chart repo: 기존 istio-release.storage.googleapis.com은 2026-12-16 종료되어 blob.istio.io로 이전했다.
 # 릴리스 목록/순서(wave)/기본 chart 버전은 이 파일이 정의한다 (global.version으로 클러스터별 override 가능).
 # 배포 여부와 values는 02-components/istio/<release>/<cluster>-values.yaml 이 결정한다.
 # 예약 파라미터: release(list 항목), global(values 파일의 global 키). template은 이 둘 외 values 키를 참조하지 않는다.
@@ -60,7 +61,7 @@ spec:
                     name: istio-base
                     wave: "2"
                     type: helm
-                    repoURL: https://istio-release.storage.googleapis.com/charts
+                    repoURL: https://blob.istio.io/istio-release/charts
                     chart: base
                     path: ""
                     version: 1.30.0
@@ -72,7 +73,7 @@ spec:
                     name: istiod
                     wave: "3"
                     type: helm
-                    repoURL: https://istio-release.storage.googleapis.com/charts
+                    repoURL: https://blob.istio.io/istio-release/charts
                     chart: istiod
                     path: ""
                     version: 1.30.0
@@ -84,7 +85,7 @@ spec:
                     name: cni
                     wave: "3"
                     type: helm
-                    repoURL: https://istio-release.storage.googleapis.com/charts
+                    repoURL: https://blob.istio.io/istio-release/charts
                     chart: cni
                     path: ""
                     version: 1.30.0
@@ -96,7 +97,7 @@ spec:
                     name: ztunnel
                     wave: "4"
                     type: helm
-                    repoURL: https://istio-release.storage.googleapis.com/charts
+                    repoURL: https://blob.istio.io/istio-release/charts
                     chart: ztunnel
                     path: ""
                     version: 1.30.0
