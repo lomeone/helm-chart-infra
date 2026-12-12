@@ -1,0 +1,5 @@
+apiVersion: v2
+name: cilium-addons
+description: cilium CRD가 필요한 추가 리소스(CiliumClusterwideNetworkPolicy 등)
+type: application
+version: 1.0.0

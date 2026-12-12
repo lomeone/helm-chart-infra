@@ -1,4 +1,4 @@
-# Cilium CNI + clusterwide network policies
+# Cilium 본체(wave 1) + cilium CRD가 필요한 추가 리소스 cilium-addons(wave 2)
 # 릴리스 목록/순서(wave)/기본 chart 버전은 이 파일이 정의한다 (global.version으로 클러스터별 override 가능).
 # 배포 여부와 values는 02-components/cilium/<release>/<cluster>-values.yaml 이 결정한다.
 # 예약 파라미터: release(list 항목), global(values 파일의 global 키). template은 이 둘 외 values 키를 참조하지 않는다.
@@ -45,14 +45,14 @@ spec:
                     serverSideApply: false
                     ignoreWebhook: false
                 - release:
-                    name: network-policies
+                    name: cilium-addons
                     wave: "2"
                     type: local
                     repoURL: ""
                     chart: ""
                     path: ""
                     version: ""
-                    releaseName: cilium-network-policies
+                    releaseName: cilium-addons
                     namespace: "kube-system"
                     serverSideApply: false
                     ignoreWebhook: false
