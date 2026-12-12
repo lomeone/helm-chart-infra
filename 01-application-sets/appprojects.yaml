@@ -1,0 +1,35 @@
+# AppProject 관리용 ApplicationSet. hub 클러스터 전용이라 이 컴포넌트만
+# `02-components/<component>/<release>/<cluster>-values.yaml` 규칙의 예외이다 (단일 list 요소).
+# AppProject는 Application보다 먼저 있어야 하므로 sync-wave 0.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: appprojects
+  namespace: argo
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - list:
+        elements:
+          - cluster: hub
+  template:
+    metadata:
+      name: appprojects
+    spec:
+      project: bootstrap
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: argo
+      source:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        targetRevision: main
+        path: 02-components/appprojects
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
