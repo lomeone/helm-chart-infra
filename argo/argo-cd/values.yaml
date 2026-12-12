@@ -31,6 +31,9 @@ argo-cd:
         requestedScopes: ["openid", "profile", "email", "groups", "roles"]
     params:
       server.insecure: true
+      # ApplicationSet의 RollingSync(Progressive Sync)를 사용하기 위해 활성화한다.
+      # strategy를 지정하지 않은 ApplicationSet은 기존대로 AllAtOnce로 동작한다.
+      applicationsetcontroller.enable.progressive.syncs: true
     rbac:
       create: true
       policy.csv: |
