@@ -1,4 +1,4 @@
-# root app 전용 AppProject. Argo CD 리소스(Application/ApplicationSet/AppProject)만 argo namespace에 만들 수 있다.
+# root-infra app 전용 AppProject. Argo CD 리소스(Application/ApplicationSet/AppProject)만 argo namespace에 만들 수 있다.
 # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject

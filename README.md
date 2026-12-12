@@ -74,7 +74,7 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 ## Argo CD 구조 (app of apps / ApplicationSet)
 
 ```
-00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap AppProject + root Application)
+00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap AppProject + root-infra Application)
 01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의
 02-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
 ```
@@ -93,3 +93,5 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 ### `-addons` 릴리스
 
 `<컴포넌트>-addons`는 본체 컴포넌트(릴리스)가 설치한 CRD에 의존하는 추가 리소스를 담은 이 repo의 로컬 chart다. 본체 릴리스가 Healthy가 된 뒤 다음 wave로 배포된다. 리소스 종류는 `templates/` 아래 하위 디렉터리로 구분한다(예: `cilium-addons/templates/clusterwide-network-policies/`). EKS add-on(AWS 관리형)이나 컴포넌트의 선택 기능과는 무관하다.
+
+Application/ApplicationSet/AppProject 이름은 hub의 `argo` namespace에서 repo 간에 공유된다. 이 repo의 root는 `root-infra`(k8s-chart의 root는 `root-apps`)이며, 새 리소스 이름이 다른 repo와 겹치지 않는지 확인한다.
