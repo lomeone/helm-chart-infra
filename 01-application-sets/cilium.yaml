@@ -1,0 +1,133 @@
+# Cilium 본체(wave 1) + cilium CRD가 필요한 추가 리소스 cilium-addons(wave 2)
+# 릴리스 목록/순서(wave)/기본 chart 버전은 이 파일이 정의한다 (global.version으로 클러스터별 override 가능).
+# 배포 여부와 values는 02-components/cilium/<release>/<cluster>-values.yaml 이 결정한다.
+# 예약 파라미터: release(list 항목), global(values 파일의 global 키). template은 이 둘 외 values 키를 참조하지 않는다.
+# RollingSync 선행조건: values의 progressive sync 활성화(#139) 반영 + applicationset-controller 재시작.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: cilium
+  namespace: argo
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  strategy:
+    type: RollingSync
+    rollingSync:
+      steps:
+        - matchExpressions:
+            - key: helm-chart-infra/wave
+              operator: In
+              values: ["1"]
+        - matchExpressions:
+            - key: helm-chart-infra/wave
+              operator: In
+              values: ["2"]
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - release:
+                    name: cilium
+                    wave: "1"
+                    type: helm
+                    repoURL: https://helm.cilium.io
+                    chart: cilium
+                    path: ""
+                    version: 1.20.4
+                    releaseName: cilium
+                    namespace: "kube-system"
+                    serverSideApply: false
+                    ignoreWebhook: false
+                - release:
+                    name: cilium-addons
+                    wave: "2"
+                    type: local
+                    repoURL: ""
+                    chart: ""
+                    path: ""
+                    version: ""
+                    releaseName: cilium-addons
+                    namespace: "kube-system"
+                    serverSideApply: false
+                    ignoreWebhook: false
+          - git:
+              repoURL: https://github.com/lomeone/helm-chart-infra.git
+              revision: main
+              pathParamPrefix: src
+              files:
+                - path: '02-components/cilium/{{.release.name}}/*-values.yaml'
+  template:
+    metadata:
+      name: '{{.release.name}}-{{.global.cluster}}'
+      labels:
+        helm-chart-infra/component: cilium
+        helm-chart-infra/wave: '{{.release.wave}}'
+        helm-chart-infra/cluster: '{{.global.cluster}}'
+    spec:
+      project: infra
+      destination:
+        name: '{{.global.cluster}}'
+        namespace: '{{.release.namespace}}'
+      # RollingSync는 생성된 Application의 auto-sync를 강제로 끄므로 syncPolicy.automated를 두지 않는다.
+      syncPolicy:
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
+  templatePatch: |
+    spec:
+      {{- if eq .release.type "helm" }}
+      sources:
+        - repoURL: '{{.release.repoURL}}'
+          chart: '{{.release.chart}}'
+          targetRevision: '{{dig "global" "version" .release.version .}}'
+          helm:
+            releaseName: '{{.release.releaseName}}'
+            ignoreMissingValueFiles: true
+            valueFiles:
+              - $values/02-components/cilium/{{.release.name}}/values.yaml
+              - $values/02-components/cilium/{{.release.name}}/{{.src.path.filename}}
+        - repoURL: https://github.com/lomeone/helm-chart-infra.git
+          targetRevision: main
+          ref: values
+      {{- else if eq .release.type "local" }}
+      source:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        targetRevision: main
+        path: 02-components/cilium/{{.release.name}}
+        helm:
+          releaseName: '{{.release.releaseName}}'
+          valueFiles:
+            - '{{.src.path.filename}}'
+      {{- else if eq .release.type "git" }}
+      source:
+        repoURL: '{{.release.repoURL}}'
+        targetRevision: '{{.release.version}}'
+        path: '{{.release.path}}'
+      {{- end }}
+      syncPolicy:
+        syncOptions:
+          # TODO: namespaces 컴포넌트가 생기면 제거한다.
+          - CreateNamespace=true
+          {{- if .release.serverSideApply }}
+          - ServerSideApply=true
+          {{- end }}
+          {{- if .release.ignoreWebhook }}
+          - RespectIgnoreDifferences=true
+          {{- end }}
+      {{- if .release.ignoreWebhook }}
+      ignoreDifferences:
+        - group: admissionregistration.k8s.io
+          kind: ValidatingWebhookConfiguration
+          jqPathExpressions:
+            - '.webhooks[]?.clientConfig.caBundle'
+            - '.webhooks[]?.failurePolicy'
+      {{- end }}

@@ -1,0 +1,23 @@
+# 최초 1회만 수동으로 적용한다 (bootstrap-project.yaml 포함).
+#   kubectl apply -f ./00-root-app/
+# 이후 01-application-sets/ 아래 ApplicationSet은 이 앱이 관리한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root-infra
+  namespace: argo
+spec:
+  project: bootstrap
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argo
+  source:
+    repoURL: https://github.com/lomeone/helm-chart-infra.git
+    targetRevision: main
+    path: 01-application-sets
+    directory:
+      recurse: true
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
