@@ -88,6 +88,7 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 ```
 
 - 예약 파라미터는 `release`(ApplicationSet의 릴리스 항목)와 `global`(values 파일의 `global` 키)뿐이다. `global.cluster`는 필수, `global.version`은 클러스터별 chart 버전 override(선택)이다.
+- gateway-api CRD는 2단계로 올린다: 먼저 live와 같은 v1.5.1을 `gateway-api/lomeone-values.yaml`의 `global.version`으로 인수하고, 이후 별도 PR에서 override를 제거해 ApplicationSet 기본 버전(v1.7.0)으로 올린다.
 - `appprojects`는 hub 클러스터 전용이라 `<cluster>-values.yaml` 규칙의 예외이다.
 
 ### `-addons` 릴리스

@@ -45,6 +45,7 @@ spec:
         generators:
           - list:
               elements:
+                # lomeone은 global.version(gateway-api/lomeone-values.yaml)으로 v1.5.1 override 중이다. 업그레이드 시 override를 제거한다.
                 - release:
                     name: gateway-api
                     wave: "1"
@@ -183,7 +184,7 @@ spec:
       {{- else if eq .release.type "git" }}
       source:
         repoURL: '{{.release.repoURL}}'
-        targetRevision: '{{.release.version}}'
+        targetRevision: '{{dig "global" "version" .release.version .}}'
         path: '{{.release.path}}'
       {{- end }}
       syncPolicy:

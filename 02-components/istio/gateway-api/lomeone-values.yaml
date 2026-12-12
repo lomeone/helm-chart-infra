@@ -1,2 +1,5 @@
 global:
   cluster: lomeone
+  # live CRD가 v1.5.1(experimental)이라 동일 버전으로 먼저 인수한다.
+  # v1.7.0은 12개 CRD 스키마가 바뀌고 xbackends/xtelemetrypolicies가 추가되므로 인수 후 별도 PR에서 올린다(이 override 제거).
+  version: v1.5.1
