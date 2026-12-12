@@ -187,8 +187,10 @@ spec:
       {{- end }}
       syncPolicy:
         syncOptions:
+          {{- if .release.namespace }}
           # TODO: namespaces 컴포넌트가 생기면 제거한다.
           - CreateNamespace=true
+          {{- end }}
           {{- if .release.serverSideApply }}
           - ServerSideApply=true
           {{- end }}
