@@ -95,6 +95,10 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 
 `<컴포넌트>-addons`는 본체 컴포넌트(릴리스)가 설치한 CRD에 의존하는 추가 리소스를 담은 이 repo의 로컬 chart다. 본체 릴리스가 Healthy가 된 뒤 다음 wave로 배포된다. 리소스 종류는 `templates/` 아래 하위 디렉터리로 구분한다(예: `cilium-addons/templates/clusterwide-network-policies/`). EKS add-on(AWS 관리형)이나 컴포넌트의 선택 기능과는 무관하다.
 
+### olm 컴포넌트 (Operator Lifecycle Manager)
+
+OLM 업스트림 문서(olm.operatorframework.io)는 `operator-sdk olm install`만 안내하고 Helm/kustomize/GitOps 설치 방법이 없다. 그래서 업스트림 릴리스 자산(`crds.yaml`, `olm.yaml`)을 `02-components/olm/{olm-crds,olm}/`에 **원본 그대로** vendor하고, 변경은 각 `kustomization.yaml`의 패치로만 한다(CRD/Namespace에 `Delete=false,Prune=false`, `operators` 앱이 관리하는 `global-operators` OperatorGroup 제외). CRD(`olm-crds`, wave 1)가 먼저, 나머지(`olm`, wave 2)가 그 다음이며 둘 다 `ServerSideApply=true`(CRD가 커서 client-side apply 불가)이다. 현재 버전은 `02-components/olm/VERSION`. 업그레이드는 `./02-components/olm/update.sh <version>`으로 자산을 갱신하고 별도 PR로 올린다.
+
 Application/ApplicationSet/AppProject 이름은 hub의 `argo` namespace에서 repo 간에 공유된다. 이 repo의 root는 `root-infra`(k8s-chart의 root는 `root-apps`)이며, 새 리소스 이름이 다른 repo와 겹치지 않는지 확인한다.
 
 > 참고: 기존 `istio/helmfile.yaml`의 chart repo 주소(`https://istio-release.storage.googleapis.com/charts`)는 2026-12-16 폐기 대상이며 별도 PR에서 교체한다. 새 구조(`01-application-sets/istio.yaml`)는 `https://blob.istio.io/istio-release/charts`를 사용한다.

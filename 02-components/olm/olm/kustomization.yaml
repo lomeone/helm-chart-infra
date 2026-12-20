@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# olm.yaml 은 OLM 릴리스 원본 그대로 둔다(수정 금지). 업그레이드는 ../update.sh <version>
+resources:
+  - olm.yaml
+
+patches:
+  # global-operators OperatorGroup 은 operators 앱(operators/templates/operatorgroups)이 관리한다.
+  - target:
+      group: operators.coreos.com
+      kind: OperatorGroup
+      name: global-operators
+      namespace: operators
+    patch: |-
+      $patch: delete
+      apiVersion: operators.coreos.com/v1
+      kind: OperatorGroup
+      metadata:
+        name: global-operators
+        namespace: operators
+
+  # 앱을 지워도 Namespace는 남긴다. 지워지면 설치된 operator 들이 전부 같이 삭제된다.
+  - target:
+      kind: Namespace
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          argocd.argoproj.io/sync-options: Delete=false,Prune=false
