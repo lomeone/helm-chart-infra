@@ -101,4 +101,7 @@ Application/ApplicationSet/AppProject 이름은 hub의 `argo` namespace에서 re
 
 ### olm 컴포넌트 (Operator Lifecycle Manager)
 
-OLM 업스트림 문서(olm.operatorframework.io)는 `operator-sdk olm install`만 안내하고 Helm/kustomize/GitOps 설치 방법이 없다. 그래서 업스트림 릴리스 자산(`crds.yaml`, `olm.yaml`)을 `02-components/olm/{olm-crds,olm}/`에 **원본 그대로** vendor하고, 변경은 각 `kustomization.yaml`의 패치로만 한다(CRD/Namespace에 `Delete=false,Prune=false`, `operators` 앱이 관리하는 `global-operators` OperatorGroup 제외). CRD(`olm-crds`, wave 1)가 먼저, 나머지(`olm`, wave 2)가 그 다음이며 둘 다 `ServerSideApply=true`(CRD가 커서 client-side apply 불가)이다. 현재 버전은 `02-components/olm/VERSION`. 업그레이드는 `./02-components/olm/update.sh <version>`으로 자산을 갱신하고 별도 PR로 올린다.
+OLM 업스트림 문서(olm.operatorframework.io)는 `operator-sdk olm install`만 안내하고 Helm/kustomize/GitOps 설치 방법이 없다. 그래서 이 repo에는 매니페스트를 두지 않고, 각 `kustomization.yaml`이 **업스트림 릴리스 자산(`crds.yaml`, `olm.yaml`)을 버전 고정 URL로 직접 참조**하며(`https://github.com/operator-framework/operator-lifecycle-manager/releases/download/<version>/...`), 변경은 `patches`로만 한다(CRD/Namespace에 `Delete=false,Prune=false`, `operators` 앱이 관리하는 `global-operators` OperatorGroup 제외). 참고: 업스트림 repo의 `deploy/upstream/quickstart/*.yaml`은 릴리스 자산과 내용이 달라 쓰지 않는다. CRD(`olm-crds`, wave 1)가 먼저, 나머지(`olm`, wave 2)가 그 다음이며 둘 다 `ServerSideApply=true`(CRD가 커서 client-side apply 불가)이다.
+
+- 버전의 단일 출처는 `02-components/olm/olm-crds/kustomization.yaml`과 `02-components/olm/olm/kustomization.yaml`의 URL이며, **두 파일의 버전은 항상 같아야 한다**.
+- 업그레이드: 두 파일의 URL 버전을 바꾸고, 변경 전/후 `kubectl kustomize 02-components/olm/olm-crds`, `.../olm` 렌더링을 비교(diff)해 PR에 첨부한다. 렌더링 시점에 github 접근이 필요하다.
