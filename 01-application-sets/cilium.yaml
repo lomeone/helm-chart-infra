@@ -113,16 +113,16 @@ spec:
         targetRevision: '{{.release.version}}'
         path: '{{.release.path}}'
       {{- end }}
+      {{- if or .release.serverSideApply .release.ignoreWebhook }}
       syncPolicy:
         syncOptions:
-          # TODO: namespaces 컴포넌트가 생기면 제거한다.
-          - CreateNamespace=true
           {{- if .release.serverSideApply }}
           - ServerSideApply=true
           {{- end }}
           {{- if .release.ignoreWebhook }}
           - RespectIgnoreDifferences=true
           {{- end }}
+      {{- end }}
       {{- if .release.ignoreWebhook }}
       ignoreDifferences:
         - group: admissionregistration.k8s.io

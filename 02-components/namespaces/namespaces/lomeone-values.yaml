@@ -1,0 +1,27 @@
+global:
+  cluster: lomeone
+
+namespaces:
+  apollo:
+    mesh: ambient
+  # auth-system의 olm.operatorgroup.uid/* 라벨은 OLM 소관이라 여기에 넣지 않는다.
+  auth-system:
+    mesh: ambient
+  final-nine:
+    mesh: ambient
+  lomeone:
+    mesh: ambient
+  moyemap:
+    mesh: ambient
+  texhol:
+    mesh: ambient
+  istio-system:
+    labels:
+      name: istio-system
+  istio-gateway: {}
+  observability: {}
+  security-system: {}
+  crossplane-system: {}
+  kube-state-metrics: {}
+  arc-runners: {}
+  arc-system: {}

@@ -1,0 +1,117 @@
+# Namespace 관리 (이 repo에서만 만든다). 릴리스 1개: namespaces(local chart).
+# namespace 목록은 02-components/namespaces/namespaces/<cluster>-values.yaml 의 namespaces 에 정의한다.
+# Namespace는 cluster-scoped이므로 destination namespace는 의미 없는 값(default)이다.
+# 예약 파라미터: release(list 항목), global(values 파일의 global 키). template은 이 둘 외 values 키를 참조하지 않는다.
+# RollingSync 선행조건: values의 progressive sync 활성화(#139) 반영 + applicationset-controller 재시작.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: namespaces
+  namespace: argo
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  strategy:
+    type: RollingSync
+    rollingSync:
+      steps:
+        - matchExpressions:
+            - key: helm-chart-infra/wave
+              operator: In
+              values: ["1"]
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - release:
+                    name: namespaces
+                    wave: "1"
+                    type: local
+                    repoURL: ""
+                    chart: ""
+                    path: ""
+                    version: ""
+                    releaseName: namespaces
+                    namespace: "default"
+                    serverSideApply: false
+                    ignoreWebhook: false
+          - git:
+              repoURL: https://github.com/lomeone/helm-chart-infra.git
+              revision: main
+              pathParamPrefix: src
+              files:
+                - path: '02-components/namespaces/{{.release.name}}/*-values.yaml'
+  template:
+    metadata:
+      name: '{{.release.name}}-{{.global.cluster}}'
+      labels:
+        helm-chart-infra/component: namespaces
+        helm-chart-infra/wave: '{{.release.wave}}'
+        helm-chart-infra/cluster: '{{.global.cluster}}'
+    spec:
+      project: infra
+      destination:
+        name: '{{.global.cluster}}'
+        namespace: '{{.release.namespace}}'
+      # RollingSync는 생성된 Application의 auto-sync를 강제로 끄므로 syncPolicy.automated를 두지 않는다.
+      syncPolicy:
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
+  templatePatch: |
+    spec:
+      {{- if eq .release.type "helm" }}
+      sources:
+        - repoURL: '{{.release.repoURL}}'
+          chart: '{{.release.chart}}'
+          targetRevision: '{{dig "global" "version" .release.version .}}'
+          helm:
+            releaseName: '{{.release.releaseName}}'
+            ignoreMissingValueFiles: true
+            valueFiles:
+              - $values/02-components/namespaces/{{.release.name}}/values.yaml
+              - $values/02-components/namespaces/{{.release.name}}/{{.src.path.filename}}
+        - repoURL: https://github.com/lomeone/helm-chart-infra.git
+          targetRevision: main
+          ref: values
+      {{- else if eq .release.type "local" }}
+      source:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        targetRevision: main
+        path: 02-components/namespaces/{{.release.name}}
+        helm:
+          releaseName: '{{.release.releaseName}}'
+          valueFiles:
+            - '{{.src.path.filename}}'
+      {{- else if eq .release.type "git" }}
+      source:
+        repoURL: '{{.release.repoURL}}'
+        targetRevision: '{{.release.version}}'
+        path: '{{.release.path}}'
+      {{- end }}
+      {{- if or .release.serverSideApply .release.ignoreWebhook }}
+      syncPolicy:
+        syncOptions:
+          {{- if .release.serverSideApply }}
+          - ServerSideApply=true
+          {{- end }}
+          {{- if .release.ignoreWebhook }}
+          - RespectIgnoreDifferences=true
+          {{- end }}
+      {{- end }}
+      {{- if .release.ignoreWebhook }}
+      ignoreDifferences:
+        - group: admissionregistration.k8s.io
+          kind: ValidatingWebhookConfiguration
+          jqPathExpressions:
+            - '.webhooks[]?.clientConfig.caBundle'
+            - '.webhooks[]?.failurePolicy'
+      {{- end }}
