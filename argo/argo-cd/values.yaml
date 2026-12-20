@@ -65,7 +65,7 @@ argo-cd:
   controller:
     resources:
       requests:
-        cpu: 150m
+        cpu: 200m
         memory: 1536Mi
       limits:
         memory: 1536Mi
@@ -169,10 +169,10 @@ argo-cd:
         # helm template 렌더링 중 메모리가 튀므로 request를 넉넉히 둔다 (request = limit)
         resources:
           requests:
-            cpu: 10m
-            memory: 256Mi
+            cpu: 20m
+            memory: 384Mi
           limits:
-            memory: 256Mi
+            memory: 384Mi
     volumes:
       - name: argocd-cmp-cm
         configMap:
@@ -183,7 +183,7 @@ argo-cd:
         emptyDir: { }
     resources:
       requests:
-        cpu: 30m
+        cpu: 100m
         memory: 256Mi
       limits:
         memory: 256Mi
