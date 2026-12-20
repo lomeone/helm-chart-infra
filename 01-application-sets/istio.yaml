@@ -3,6 +3,9 @@
 # 릴리스 목록/순서(wave)/기본 chart 버전은 이 파일이 정의한다 (global.version으로 클러스터별 override 가능).
 # 배포 여부와 values는 02-components/istio/<release>/<cluster>-values.yaml 이 결정한다.
 # 예약 파라미터: release(list 항목), global(values 파일의 global 키). template은 이 둘 외 values 키를 참조하지 않는다.
+# wave 순서(ambient in-place 업그레이드 공식 순서): gateway-api CRD(1) -> base(2) -> istiod(3) -> cni(4) -> ztunnel(5) -> gateway/addons(6).
+# 'control plane must be upgraded before Istio CNI / ztunnel' 이므로 istiod/cni/ztunnel을 서로 다른 wave로 분리한다.
+# Istio in-place 업그레이드는 직전 minor에서만 가능하다(1.30 -> 1.31 -> 1.32 순서).
 # RollingSync 선행조건: values의 progressive sync 활성화(#139) 반영 + applicationset-controller 재시작.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
@@ -40,12 +43,17 @@ spec:
             - key: helm-chart-infra/wave
               operator: In
               values: ["5"]
+        - matchExpressions:
+            - key: helm-chart-infra/wave
+              operator: In
+              values: ["6"]
   generators:
     - matrix:
         generators:
           - list:
               elements:
-                # lomeone은 global.version(gateway-api/lomeone-values.yaml)으로 v1.5.1 override 중이다. 업그레이드 시 override를 제거한다.
+                # Istio 1.31.x는 Gateway API v1.6.x 기준(Istio 1.31.6 go.mod: v1.6.0)이다. CRD를 Istio보다 먼저 올린다(wave 1).
+                # 다음 단계(Istio 1.32.x)에서 v1.7.x로 올린다.
                 - release:
                     name: gateway-api
                     wave: "1"
@@ -53,7 +61,7 @@ spec:
                     repoURL: https://github.com/kubernetes-sigs/gateway-api.git
                     chart: ""
                     path: config/crd/experimental
-                    version: v1.7.0
+                    version: v1.6.3
                     releaseName: ""
                     namespace: ""
                     serverSideApply: true
@@ -65,7 +73,7 @@ spec:
                     repoURL: https://blob.istio.io/istio-release/charts
                     chart: base
                     path: ""
-                    version: 1.30.0
+                    version: 1.31.6
                     releaseName: istio-base
                     namespace: "istio-system"
                     serverSideApply: true
@@ -77,38 +85,38 @@ spec:
                     repoURL: https://blob.istio.io/istio-release/charts
                     chart: istiod
                     path: ""
-                    version: 1.30.0
+                    version: 1.31.6
                     releaseName: istiod
                     namespace: "istio-system"
                     serverSideApply: false
                     ignoreWebhook: true
                 - release:
                     name: cni
-                    wave: "3"
+                    wave: "4"
                     type: helm
                     repoURL: https://blob.istio.io/istio-release/charts
                     chart: cni
                     path: ""
-                    version: 1.30.0
+                    version: 1.31.6
                     releaseName: istio-cni
                     namespace: "istio-system"
                     serverSideApply: false
                     ignoreWebhook: false
                 - release:
                     name: ztunnel
-                    wave: "4"
+                    wave: "5"
                     type: helm
                     repoURL: https://blob.istio.io/istio-release/charts
                     chart: ztunnel
                     path: ""
-                    version: 1.30.0
+                    version: 1.31.6
                     releaseName: ztunnel
                     namespace: "istio-system"
                     serverSideApply: false
                     ignoreWebhook: false
                 - release:
                     name: istio-gateway
-                    wave: "5"
+                    wave: "6"
                     type: local
                     repoURL: ""
                     chart: ""
@@ -120,7 +128,7 @@ spec:
                     ignoreWebhook: false
                 - release:
                     name: istio-addons
-                    wave: "5"
+                    wave: "6"
                     type: local
                     repoURL: ""
                     chart: ""
