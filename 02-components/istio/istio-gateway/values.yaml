@@ -24,3 +24,14 @@ resources:
     memory: 256Mi
   limits:
     memory: 256Mi
+
+# Gateway 파드를 노드마다 1개씩 분산한다 (spot 노드 1대 회수/consolidation으로 외부 진입점이 모두 내려가는 것 방지)
+# resources와 같은 infrastructure.parametersRef ConfigMap으로 istio가 생성한 Deployment에 patch된다
+# - labelSelector를 비우면 gateway.networking.k8s.io/gateway-name: <gatewayName> 으로 채운다
+# - DoNotSchedule / matchLabelKeys 선택 이유는 02-components/istio/istiod/values.yaml 주석 참고
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    matchLabelKeys:
+      - pod-template-hash
