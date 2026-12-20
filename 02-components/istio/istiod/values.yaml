@@ -53,3 +53,17 @@ resources:
 autoscaleEnabled: true
 autoscaleMin: 2
 autoscaleMax: 5
+
+# istiod 파드를 노드마다 1개씩 분산한다 (spot 노드 1대 회수/consolidation으로 control plane이 모두 내려가는 것 방지)
+# - DoNotSchedule: 들어갈 노드가 없으면 Pending -> Karpenter가 새 노드를 띄운다. ScheduleAnyway는 자리가 있는 노드에 몰아넣어 분산이 보장되지 않는다
+# - matchLabelKeys(pod-template-hash): 롤링 중 구/신 ReplicaSet 파드가 섞여 skew 계산이 왜곡되지 않도록 같은 revision끼리만 센다
+# - 주의: 분산 대상 노드(도메인)에는 관리형 노드그룹 노드도 포함된다. 그 노드에 자리가 없으면 레플리카마다 별도 노드가 필요하다
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app: istiod
+    matchLabelKeys:
+      - pod-template-hash
