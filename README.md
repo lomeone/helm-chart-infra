@@ -101,7 +101,7 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 - 관리 제외(`values.yaml`의 `reservedNamespaces`; 같은 이름을 넣으면 렌더링 실패): `kube-system`, `kube-public`, `kube-node-lease`, `default`(시스템), `argo`(Argo CD 자체), `olm`, `operators`(OLM 소유), `cilium-secrets`(cilium chart가 생성).
 - 추가 방법: `<cluster>-values.yaml`의 `namespaces.<name>`에 항목을 추가한다. 필드: `mesh: ambient`(라벨 `istio.io/dataplane-mode: ambient`, 다른 값은 에러), `podSecurity.{enforce,audit,warn}`(`privileged|baseline|restricted` -> `pod-security.kubernetes.io/<mode>` 라벨), `labels`, `annotations`.
 - 모든 Namespace에는 `argocd.argoproj.io/sync-options: Delete=false,Prune=false`가 붙어 Application이 지워져도 namespace와 안의 리소스는 삭제되지 않는다.
-- `arc-system`, `arc-runners`는 ambient를 쓰지 않는다(결정). 예전에 `github-arc/namespace.yaml`에서 선언하던 ambient 라벨은 한 번도 적용된 적이 없고 runner Pod 호환성이 확인되지 않아 제거했으며, namespace 선언은 이 컴포넌트 한 곳에만 둔다.
+- `arc-system`, `arc-runners`는 ambient를 쓰지 않는다(결정). 예전에 `github-arc/namespace.yaml`이 ambient 라벨로 선언했고 과거 Argo가 apply한 기록(last-applied)도 있으나 현재 라이브에는 라벨이 없다(누가/왜 제거했는지는 확인하지 못함, 라벨 제거는 managedFields에 흔적이 남지 않는다). 따라서 선언을 제거해도 라이브는 변하지 않는다. ambient 사용 여부는 사용자 결정(사용 안 함)이며, 원하면 별도 PR에서 `mesh: ambient`로 추가한다. namespace 선언은 이 컴포넌트 한 곳에만 둔다.
 - 주의: 라벨 변경은 트래픽에 영향을 준다. ambient 라벨은 해당 namespace의 Pod가 ztunnel을 타게/벗어나게 하므로 PR 리뷰를 엄격히 한다. Argo의 apply는 이전에 적용한 필드만 지우므로 **라벨 제거는 별도 확인 후 수행**한다(필드를 지워도 live에서 라벨이 안 지워질 수 있다).
 - PSA(`podSecurity`)는 `warn`/`audit`로 먼저 측정한 뒤 `enforce`를 권장한다. 현재 어떤 namespace에도 설정하지 않았다.
 
