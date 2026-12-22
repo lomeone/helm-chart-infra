@@ -37,7 +37,7 @@ spec:
         repoURL: {{ $repo }}
         revision: main
         files:
-          - path: 02-micro-services/{{ $svc }}/{{ . }}-values.yaml
+          - path: services/{{ $svc }}/{{ . }}-values.yaml
         values:
           cluster: {{ . | quote }}
     {{- end }}
@@ -55,7 +55,7 @@ spec:
       source:
         repoURL: {{ $repo }}
         targetRevision: main
-        path: 02-micro-services/{{ $svc }}
+        path: services/{{ $svc }}
         helm:
           releaseName: {{ $svc | quote }}
           valueFiles:

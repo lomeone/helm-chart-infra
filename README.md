@@ -77,7 +77,7 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap AppProject + root-infra, root-apps Application)
 01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의
 02-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
-03-micro-services/    # 개발자 서비스(k8s-chart) 배포 구조와 서비스 등록 (03-micro-services/README.md)
+03-services/          # 개발자 서비스(k8s-chart) 배포 구조와 서비스 등록 (03-services/README.md)
 ```
 
 ### 02-components 디렉터리 규칙
