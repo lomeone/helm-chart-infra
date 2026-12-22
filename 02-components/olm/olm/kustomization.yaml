@@ -4,7 +4,7 @@ kind: Kustomization
 # OLM 공식 릴리스 자산을 버전 고정 URL로 직접 참조한다(vendoring 없음). 변경은 아래 patches로만 한다.
 # 주의: olm-crds/kustomization.yaml 과 olm/kustomization.yaml 의 버전(URL의 vN.N.N)은 항상 같아야 한다. 업그레이드는 README 참고.
 resources:
-  - https://github.com/operator-framework/operator-lifecycle-manager/releases/download/v0.28.0/olm.yaml
+  - https://github.com/operator-framework/operator-lifecycle-manager/releases/download/v0.46.0/olm.yaml
 
 patches:
   # global-operators OperatorGroup 은 operators 앱(operators/templates/operatorgroups)이 관리한다.

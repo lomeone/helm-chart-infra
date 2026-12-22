@@ -45,7 +45,8 @@ spec:
                     type: kustomize
                     path: 02-components/olm/olm
                     namespace: olm
-                    # packageserver CSV의 spec.version은 OLM이 런타임에 정규화한다(v0.28.0 -> 0.28.0). OutOfSync 루프 방지.
+                    # packageserver CSV의 spec.version은 OLM이 런타임에 정규화한다(vX.Y.Z -> X.Y.Z). 비교에서만 제외해 OutOfSync 루프를 막는다.
+                    # RespectIgnoreDifferences=true는 쓰지 않는다: sync 때 live 값을 되써서 업그레이드해도 이전 버전 표기가 남는다.
                     ignoreDifferences:
                       - group: operators.coreos.com
                         kind: ClusterServiceVersion
@@ -94,9 +95,6 @@ spec:
         syncOptions:
           # OLM CRD가 커서 client-side apply는 annotation 크기 제한에 걸린다.
           - ServerSideApply=true
-          {{- if $ign }}
-          - RespectIgnoreDifferences=true
-          {{- end }}
       {{- if $ign }}
       ignoreDifferences:
         {{- toYaml $ign | nindent 8 }}
