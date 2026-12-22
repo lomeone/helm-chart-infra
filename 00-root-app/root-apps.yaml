@@ -1,0 +1,24 @@
+# 서비스(k8s-chart) 배포용 root. 최초 1회만 수동으로 적용한다.
+#   kubectl apply -f ./00-root-app/root-apps.yaml
+# 선행조건: AppProject `apps-system`, `apps` (02-components/appprojects/).
+# 이후 03-micro-services/application-sets/ 는 이 앱이 관리한다. 구조와 서비스 등록 방법은 03-micro-services/README.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root-apps
+  namespace: argo
+spec:
+  project: apps-system
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argo
+  source:
+    repoURL: https://github.com/lomeone/helm-chart-infra.git
+    targetRevision: main
+    path: 03-micro-services/application-sets
+    directory:
+      recurse: true
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

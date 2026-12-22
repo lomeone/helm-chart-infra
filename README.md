@@ -74,9 +74,10 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 ## Argo CD 구조 (app of apps / ApplicationSet)
 
 ```
-00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap AppProject + root-infra Application)
+00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap AppProject + root-infra, root-apps Application)
 01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의
 02-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
+03-micro-services/    # 개발자 서비스(k8s-chart) 배포 구조와 서비스 등록 (03-micro-services/README.md)
 ```
 
 ### 02-components 디렉터리 규칙
@@ -105,7 +106,7 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 - 주의: 라벨 변경은 트래픽에 영향을 준다. ambient 라벨은 해당 namespace의 Pod가 ztunnel을 타게/벗어나게 하므로 PR 리뷰를 엄격히 한다. Argo의 apply는 이전에 적용한 필드만 지우므로 **라벨 제거는 별도 확인 후 수행**한다(필드를 지워도 live에서 라벨이 안 지워질 수 있다).
 - PSA(`podSecurity`)는 `warn`/`audit`로 먼저 측정한 뒤 `enforce`를 권장한다. 현재 어떤 namespace에도 설정하지 않았다.
 
-Application/ApplicationSet/AppProject 이름은 hub의 `argo` namespace에서 repo 간에 공유된다. 이 repo의 root는 `root-infra`(k8s-chart의 root는 `root-apps`)이며, 새 리소스 이름이 다른 repo와 겹치지 않는지 확인한다.
+Application/ApplicationSet/AppProject 이름은 hub의 `argo` namespace에서 repo 간에 공유된다. root는 `root-infra`(인프라)와 `root-apps`(서비스) 두 개이며 모두 이 repo에 있다. 서비스용 이름은 `svc-`로 시작하므로 인프라 리소스 이름에는 이 접두사를 쓰지 않는다.
 
 > 참고: 기존 `istio/helmfile.yaml`의 chart repo 주소(`https://istio-release.storage.googleapis.com/charts`)는 2026-12-16 폐기 대상이며 별도 PR에서 교체한다. 새 구조(`01-application-sets/istio.yaml`)는 `https://blob.istio.io/istio-release/charts`를 사용한다.
 
