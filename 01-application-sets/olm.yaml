@@ -1,5 +1,5 @@
-# OLM(Operator Lifecycle Manager): 업스트림 릴리스 매니페스트(crds.yaml, olm.yaml)를 vendor하고 kustomize 패치로 인수한다.
-# 릴리스 순서: olm-crds(CRD, wave 1) -> olm(나머지, wave 2). 버전은 02-components/olm/VERSION 참고(업그레이드: update.sh).
+# OLM(Operator Lifecycle Manager): 업스트림 릴리스 자산(crds.yaml, olm.yaml)을 버전 고정 URL로 참조하고 kustomize 패치로 인수한다.
+# 릴리스 순서: olm-crds(CRD, wave 1) -> olm(나머지, wave 2). 버전은 02-components/olm/*/kustomization.yaml의 URL(두 파일이 같아야 함, 업그레이드는 README 참고).
 # source type은 이 ApplicationSet 안에서만 쓰는 `kustomize`(이 repo의 path, kustomization.yaml 자동 인식)만 지원한다.
 # 예약 파라미터: release(list 항목), global(values 파일의 global 키). template은 이 둘 외 values 키를 참조하지 않는다.
 # CreateNamespace는 쓰지 않는다: olm/operators Namespace는 olm.yaml이 가지고 있다.
