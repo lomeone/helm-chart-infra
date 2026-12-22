@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# OLM 공식 릴리스 자산을 버전 고정 URL로 직접 참조한다(vendoring 없음). 변경은 아래 patches로만 한다.
+# 주의: olm-crds/kustomization.yaml 과 olm/kustomization.yaml 의 버전(URL의 vN.N.N)은 항상 같아야 한다. 업그레이드는 README 참고.
+resources:
+  - https://github.com/operator-framework/operator-lifecycle-manager/releases/download/v0.28.0/crds.yaml
+
+patches:
+  # 앱을 지워도 CRD는 남긴다. 지워지면 CR(설치된 operator 등)이 전부 같이 삭제된다.
+  - target:
+      kind: CustomResourceDefinition
+    patch: |-
+      - op: add
+        path: /metadata/annotations/argocd.argoproj.io~1sync-options
+        value: Delete=false,Prune=false

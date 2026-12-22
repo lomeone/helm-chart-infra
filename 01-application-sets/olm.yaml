@@ -1,0 +1,103 @@
+# OLM(Operator Lifecycle Manager): 업스트림 릴리스 자산(crds.yaml, olm.yaml)을 버전 고정 URL로 참조하고 kustomize 패치로 인수한다.
+# 릴리스 순서: olm-crds(CRD, wave 1) -> olm(나머지, wave 2). 버전은 02-components/olm/*/kustomization.yaml의 URL(두 파일이 같아야 함, 업그레이드는 README 참고).
+# source type은 이 ApplicationSet 안에서만 쓰는 `kustomize`(이 repo의 path, kustomization.yaml 자동 인식)만 지원한다.
+# 예약 파라미터: release(list 항목), global(values 파일의 global 키). template은 이 둘 외 values 키를 참조하지 않는다.
+# CreateNamespace는 쓰지 않는다: olm/operators Namespace는 olm.yaml이 가지고 있다.
+# RollingSync 선행조건: values의 progressive sync 활성화(#139) 반영 + applicationset-controller 재시작.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: olm
+  namespace: argo
+  annotations:
+    argocd.argoproj.io/sync-wave: "30"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  strategy:
+    type: RollingSync
+    rollingSync:
+      steps:
+        - matchExpressions:
+            - key: helm-chart-infra/wave
+              operator: In
+              values: ["1"]
+        - matchExpressions:
+            - key: helm-chart-infra/wave
+              operator: In
+              values: ["2"]
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - release:
+                    name: olm-crds
+                    wave: "1"
+                    type: kustomize
+                    path: 02-components/olm/olm-crds
+                    namespace: olm
+                - release:
+                    name: olm
+                    wave: "2"
+                    type: kustomize
+                    path: 02-components/olm/olm
+                    namespace: olm
+                    # packageserver CSV의 spec.version은 OLM이 런타임에 정규화한다(v0.28.0 -> 0.28.0). OutOfSync 루프 방지.
+                    ignoreDifferences:
+                      - group: operators.coreos.com
+                        kind: ClusterServiceVersion
+                        name: packageserver
+                        namespace: olm
+                        jsonPointers:
+                          - /spec/version
+          - git:
+              repoURL: https://github.com/lomeone/helm-chart-infra.git
+              revision: main
+              pathParamPrefix: src
+              files:
+                - path: '02-components/olm/{{.release.name}}/*-values.yaml'
+  template:
+    metadata:
+      name: '{{.release.name}}-{{.global.cluster}}'
+      labels:
+        helm-chart-infra/component: olm
+        helm-chart-infra/wave: '{{.release.wave}}'
+        helm-chart-infra/cluster: '{{.global.cluster}}'
+    spec:
+      project: infra
+      destination:
+        name: '{{.global.cluster}}'
+        namespace: '{{.release.namespace}}'
+      # RollingSync는 생성된 Application의 auto-sync를 강제로 끄므로 syncPolicy.automated를 두지 않는다.
+      syncPolicy:
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
+  templatePatch: |
+    spec:
+      {{- if eq .release.type "kustomize" }}
+      source:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        targetRevision: main
+        path: '{{.release.path}}'
+      {{- else }}
+      {{ fail (printf "unsupported release type %q" .release.type) }}
+      {{- end }}
+      {{- $ign := dig "ignoreDifferences" (list) .release }}
+      syncPolicy:
+        syncOptions:
+          # OLM CRD가 커서 client-side apply는 annotation 크기 제한에 걸린다.
+          - ServerSideApply=true
+          {{- if $ign }}
+          - RespectIgnoreDifferences=true
+          {{- end }}
+      {{- if $ign }}
+      ignoreDifferences:
+        {{- toYaml $ign | nindent 8 }}
+      {{- end }}
