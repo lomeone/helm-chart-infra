@@ -1,9 +1,7 @@
 ## k8s infra init
 
 ### Cilium (For CNI part of load balance and network policies)
-```bash
-helmfile apply -f ./cilium/helmfile.yaml
-```
+Argo CD가 배포한다(직접 설치하지 않는다). 정의: `01-application-sets/cilium.yaml`, values: `02-components/cilium/`. 구조는 아래 "Argo CD 구조" 참고.
 
 ### OLM (operator lifecycle manager)
 
@@ -44,16 +42,7 @@ helmfile apply -f ./karpenter/helmfile.yaml
 
 ### istio (For service mesh)
 
-```bash
-# Install gateway api crd(Experimental Channel)
-kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.4.0/experimental-install.yaml
-
-# Install istio using helmfile
-helmfile apply -f ./istio/helmfile.yaml
-
-## Register istio network(ambient mode and range for namespace)
-kubectl label namespace {namespace} istio.io/dataplane-mode=ambient
-```
+Gateway API CRD를 포함해 Argo CD가 배포한다(직접 설치하지 않는다). 정의: `01-application-sets/istio.yaml`, values: `02-components/istio/`. namespace의 ambient 등록은 `namespaces` 컴포넌트의 `mesh: ambient`로 한다(아래 "Namespace 관리" 참고).
 
 ### external-dns
 
@@ -106,8 +95,6 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 - PSA(`podSecurity`)는 `warn`/`audit`로 먼저 측정한 뒤 `enforce`를 권장한다. 현재 어떤 namespace에도 설정하지 않았다.
 
 Application/ApplicationSet/AppProject 이름은 hub의 `argo` namespace에서 repo 간에 공유된다. 이 repo의 root는 `root-infra`(k8s-chart의 root는 `root-apps`)이며, 새 리소스 이름이 다른 repo와 겹치지 않는지 확인한다.
-
-> 참고: 기존 `istio/helmfile.yaml`의 chart repo 주소(`https://istio-release.storage.googleapis.com/charts`)는 2026-12-16 폐기 대상이며 별도 PR에서 교체한다. 새 구조(`01-application-sets/istio.yaml`)는 `https://blob.istio.io/istio-release/charts`를 사용한다.
 
 ### olm 컴포넌트 (Operator Lifecycle Manager)
 
