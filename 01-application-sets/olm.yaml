@@ -1,9 +1,8 @@
-# OLM(Operator Lifecycle Manager): 업스트림 릴리스 자산(crds.yaml, olm.yaml)을 버전 고정 URL로 참조하고 kustomize 패치로 인수한다.
-# 릴리스 순서: olm-crds(CRD, wave 1) -> olm(나머지, wave 2). 버전은 02-components/olm/*/kustomization.yaml의 URL(두 파일이 같아야 함, 업그레이드는 README 참고).
-# source type은 이 ApplicationSet 안에서만 쓰는 `kustomize`(이 repo의 path, kustomization.yaml 자동 인식)만 지원한다.
-# 예약 파라미터: release(list 항목), global(values 파일의 global 키). template은 이 둘 외 values 키를 참조하지 않는다.
-# CreateNamespace는 쓰지 않는다: olm/operators Namespace는 olm.yaml이 가지고 있다.
-# RollingSync 선행조건: values의 progressive sync 활성화(#139) 반영 + applicationset-controller 재시작.
+# OLM 클러스터 발견용 ApplicationSet. 클러스터마다 Application `olm-<cluster>-appset`을 만들고,
+# 그 Application이 02-components/olm/appset chart로 클러스터별 ApplicationSet(같은 이름)을 배포한다.
+# 릴리스 목록과 배포 순서(RollingSync)는 그 chart에 있다. 클러스터마다 ApplicationSet이 따로라서 한 클러스터의 실패가 다른 클러스터의 배포를 막지 않는다.
+# 발견 기준은 olm-crds 릴리스의 <cluster>-values.yaml이다(모든 클러스터에 필요한 첫 릴리스). olm/ 쪽 파일까지 보면 같은 클러스터가 두 번 나와 이름이 중복된다.
+# finalizer를 달지 않는다: Application이 지워져도 클러스터별 ApplicationSet과 OLM은 남는다.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -16,86 +15,41 @@ spec:
   goTemplateOptions: ["missingkey=error"]
   syncPolicy:
     preserveResourcesOnDeletion: true
-  strategy:
-    type: RollingSync
-    rollingSync:
-      steps:
-        - matchExpressions:
-            - key: helm-chart-infra/wave
-              operator: In
-              values: ["1"]
-        - matchExpressions:
-            - key: helm-chart-infra/wave
-              operator: In
-              values: ["2"]
   generators:
-    - matrix:
-        generators:
-          - list:
-              elements:
-                - release:
-                    name: olm-crds
-                    wave: "1"
-                    type: kustomize
-                    path: 02-components/olm/olm-crds
-                    namespace: olm
-                - release:
-                    name: olm
-                    wave: "2"
-                    type: kustomize
-                    path: 02-components/olm/olm
-                    namespace: olm
-                    # packageserver CSV의 spec.version은 OLM이 런타임에 정규화한다(vX.Y.Z -> X.Y.Z). 비교에서만 제외해 OutOfSync 루프를 막는다.
-                    # RespectIgnoreDifferences=true는 쓰지 않는다: sync 때 live 값을 되써서 업그레이드해도 이전 버전 표기가 남는다.
-                    ignoreDifferences:
-                      - group: operators.coreos.com
-                        kind: ClusterServiceVersion
-                        name: packageserver
-                        namespace: olm
-                        jsonPointers:
-                          - /spec/version
-          - git:
-              repoURL: https://github.com/lomeone/helm-chart-infra.git
-              revision: main
-              pathParamPrefix: src
-              files:
-                - path: '02-components/olm/{{.release.name}}/*-values.yaml'
+    - git:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        revision: main
+        files:
+          - path: '02-components/olm/olm-crds/*-values.yaml'
   template:
     metadata:
-      name: '{{.release.name}}-{{.global.cluster}}'
+      # 컴포넌트 Application(olm-<cluster>, olm-crds-<cluster>)과 겹치지 않게 -appset을 붙인다.
+      name: 'olm-{{trimSuffix "-values.yaml" .path.filename}}-appset'
       labels:
         helm-chart-infra/component: olm
-        helm-chart-infra/wave: '{{.release.wave}}'
-        helm-chart-infra/cluster: '{{.global.cluster}}'
+        helm-chart-infra/cluster: '{{trimSuffix "-values.yaml" .path.filename}}'
     spec:
-      project: infra
+      # ApplicationSet만 argo namespace에 만들 수 있으면 되므로 infra가 아니라 bootstrap을 쓴다.
+      project: bootstrap
       destination:
-        name: '{{.global.cluster}}'
-        namespace: '{{.release.namespace}}'
-      # RollingSync는 생성된 Application의 auto-sync를 강제로 끄므로 syncPolicy.automated를 두지 않는다.
+        server: https://kubernetes.default.svc
+        namespace: argo
+      source:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        targetRevision: main
+        path: 02-components/olm/appset
+        helm:
+          parameters:
+            - name: cluster
+              value: '{{trimSuffix "-values.yaml" .path.filename}}'
+              forceString: true
       syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
         retry:
           limit: 5
           backoff:
             duration: 10s
             factor: 2
             maxDuration: 3m
-  templatePatch: |
-    spec:
-      {{- if eq .release.type "kustomize" }}
-      source:
-        repoURL: https://github.com/lomeone/helm-chart-infra.git
-        targetRevision: main
-        path: '{{.release.path}}'
-      {{- else }}
-      {{ fail (printf "unsupported release type %q" .release.type) }}
-      {{- end }}
-      {{- $ign := dig "ignoreDifferences" (list) .release }}
-      syncPolicy:
-        syncOptions:
-          # OLM CRD가 커서 client-side apply는 annotation 크기 제한에 걸린다.
-          - ServerSideApply=true
-      {{- if $ign }}
-      ignoreDifferences:
-        {{- toYaml $ign | nindent 8 }}
-      {{- end }}

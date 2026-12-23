@@ -1,0 +1,2 @@
+# 클러스터 이름. 01-application-sets/olm.yaml이 <cluster>-values.yaml 파일 이름에서 주입한다 (여기에 쓰지 않는다).
+cluster: ""
