@@ -79,6 +79,7 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 - 예약 파라미터는 `release`(ApplicationSet의 릴리스 항목)와 `global`(values 파일의 `global` 키)뿐이다. `global.cluster`는 필수, `global.version`은 클러스터별 chart 버전 override(선택)이다.
 - gateway-api CRD는 2단계로 올린다: 먼저 live와 같은 v1.5.1을 `gateway-api/lomeone-values.yaml`의 `global.version`으로 인수하고, 이후 별도 PR에서 override를 제거해 ApplicationSet 기본 버전(v1.7.0)으로 올린다.
 - `appprojects`는 hub 클러스터 전용이라 `<cluster>-values.yaml` 규칙의 예외이다.
+- `olm`은 values 파일 이름이 클러스터 이름과 달라도 된다(아래 "olm 컴포넌트").
 - `02-components/olm/appset`은 릴리스가 아니라 클러스터별 ApplicationSet을 렌더링하는 chart다(아래 "olm 컴포넌트").
 
 ### `-addons` 릴리스
@@ -104,14 +105,16 @@ OLM 업스트림 문서(olm.operatorframework.io)는 `operator-sdk olm install`�
 배포 순서(RollingSync)는 클러스터마다 독립적으로 진행된다. 한 클러스터가 멈춰도 다른 클러스터의 배포를 막지 않는다.
 
 ```
-ApplicationSet olm (01-application-sets/olm.yaml)            olm-crds/<cluster>-values.yaml 마다
+ApplicationSet olm (01-application-sets/olm.yaml)            olm-crds/*-values.yaml 마다
  └─ Application olm-<cluster>-appset (project bootstrap)
      └─ ApplicationSet olm-<cluster>-appset (02-components/olm/appset, RollingSync)
          ├─ Application olm-crds-<cluster> (wave 1)
          └─ Application olm-<cluster>      (wave 2)
 ```
 
-- 클러스터 추가: `olm-crds/<cluster>-values.yaml`과 `olm/<cluster>-values.yaml`을 만든다. 발견은 `olm-crds` 쪽 파일로 하므로 `olm` 쪽만 있으면 배포되지 않는다. 클러스터 이름은 `global.cluster`를 쓰며 파일 이름의 `<cluster>`와 같아야 한다. `olm-crds` 쪽이 다르면 ApplicationSet `olm`이, `olm` 쪽이 다르면 `olm-<cluster>-appset`이 에러가 된다. 에러 동안 기존 Application은 유지되지만, `olm`이 에러면 모든 클러스터의 추가/제거가 멈춘다.
+- **values 파일 이름 규칙이 다른 컴포넌트와 다르다(olm만)**: 클러스터는 파일 내용의 `global.cluster`로만 판별한다. 파일 이름은 `-values.yaml`로 끝나면 자유다.
+- 클러스터 추가: `olm-crds/`와 `olm/`에 `global.cluster`를 적은 `*-values.yaml`을 하나씩 만든다. 발견은 `olm-crds` 쪽 파일로 하므로 `olm` 쪽만 있으면 배포되지 않는다.
+- `global.cluster` 실수: 같은 디렉터리에 같은 값이 두 개면 중복 에러가 난다. `olm-crds` 쪽에 값이 없으면 ApplicationSet `olm`이 에러가 되어 모든 클러스터의 추가/제거가 멈춘다. **`olm` 쪽은 값이 없거나 오타여도 에러 없이 그 파일만 무시되고**, 이미 있던 `olm-<cluster>` Application은 없어진다(OLM 리소스는 남는다).
 - 클러스터 제거: 두 파일을 지우면 Application은 없어지고 OLM 리소스는 남는다. 비어 있는 ApplicationSet `olm-<cluster>-appset`은 수동으로 지운다.
 - **Application 정의만 바꾸는 변경**(`appset/templates`의 `path`, `ignoreDifferences` 등): RollingSync가 새 정의로 비교하기 전에 완료로 처리해 sync 없이 OutOfSync로 남거나 wave 순서가 지켜지지 않을 수 있다. 정의 변경과 버전 변경은 PR을 나누고, 머지 후 OutOfSync가 남으면 `olm-crds-<cluster>`, `olm-<cluster>` 순서로 수동 sync한다.
 - 버전의 단일 출처는 `02-components/olm/olm-crds/kustomization.yaml`과 `02-components/olm/olm/kustomization.yaml`의 URL이며, **두 파일의 버전은 항상 같아야 한다**.
