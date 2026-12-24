@@ -115,6 +115,7 @@ ApplicationSet olm (01-application-sets/olm.yaml)            olm-crds/*-values.y
 - **values 파일 이름 규칙이 다른 컴포넌트와 다르다(olm만)**: 클러스터는 파일 내용의 `global.cluster`로만 판별한다. 파일 이름은 `-values.yaml`로 끝나면 자유다.
 - 클러스터 추가: `olm-crds/`와 `olm/`에 `global.cluster`를 적은 `*-values.yaml`을 하나씩 만든다. 발견은 `olm-crds` 쪽 파일로 하므로 `olm` 쪽만 있으면 배포되지 않는다.
 - `global.cluster` 실수: 같은 디렉터리에 같은 값이 두 개면 중복 에러가 난다. `olm-crds` 쪽에 값이 없으면 ApplicationSet `olm`이 에러가 되어 모든 클러스터의 추가/제거가 멈춘다. **`olm` 쪽은 값이 없거나 오타여도 에러 없이 그 파일만 무시되고**, 이미 있던 `olm-<cluster>` Application은 없어진다(OLM 리소스는 남는다).
+- 위 실수는 PR 검사 `validate-olm-values`가 막는다(값 누락, 같은 디렉터리 안의 중복, `olm-crds`와 `olm`의 클러스터 목록 불일치, 파일 0개). 로컬 실행: `ruby scripts/validate-olm-values.rb`. 두 디렉터리에 같은 오타를 쓴 경우는 잡지 못한다. 릴리스를 추가하면 스크립트의 `RELEASES`도 바꾼다.
 - 클러스터 제거: 두 파일을 지우면 Application은 없어지고 OLM 리소스는 남는다. 비어 있는 ApplicationSet `olm-<cluster>-appset`은 수동으로 지운다.
 - **Application 정의만 바꾸는 변경**(`appset/templates`의 `path`, `ignoreDifferences` 등): RollingSync가 새 정의로 비교하기 전에 완료로 처리해 sync 없이 OutOfSync로 남거나 wave 순서가 지켜지지 않을 수 있다. 정의 변경과 버전 변경은 PR을 나누고, 머지 후 OutOfSync가 남으면 `olm-crds-<cluster>`, `olm-<cluster>` 순서로 수동 sync한다.
 - 버전의 단일 출처는 `02-components/olm/olm-crds/kustomization.yaml`과 `02-components/olm/olm/kustomization.yaml`의 URL이며, **두 파일의 버전은 항상 같아야 한다**.
