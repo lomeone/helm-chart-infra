@@ -111,7 +111,7 @@ ApplicationSet olm (01-application-sets/olm.yaml)            olm-crds/<cluster>-
          └─ Application olm-<cluster>      (wave 2)
 ```
 
-- 클러스터 추가: `olm-crds/<cluster>-values.yaml`과 `olm/<cluster>-values.yaml`을 만든다. 발견은 `olm-crds` 쪽 파일로 하므로 `olm` 쪽만 있으면 배포되지 않는다. 파일 이름의 `<cluster>`와 `global.cluster`가 다르면 그 클러스터의 ApplicationSet이 에러가 된다.
+- 클러스터 추가: `olm-crds/<cluster>-values.yaml`과 `olm/<cluster>-values.yaml`을 만든다. 발견은 `olm-crds` 쪽 파일로 하므로 `olm` 쪽만 있으면 배포되지 않는다. 클러스터 이름은 `global.cluster`를 쓰며 파일 이름의 `<cluster>`와 같아야 한다. `olm-crds` 쪽이 다르면 ApplicationSet `olm`이, `olm` 쪽이 다르면 `olm-<cluster>-appset`이 에러가 된다. 에러 동안 기존 Application은 유지되지만, `olm`이 에러면 모든 클러스터의 추가/제거가 멈춘다.
 - 클러스터 제거: 두 파일을 지우면 Application은 없어지고 OLM 리소스는 남는다. 비어 있는 ApplicationSet `olm-<cluster>-appset`은 수동으로 지운다.
 - **Application 정의만 바꾸는 변경**(`appset/templates`의 `path`, `ignoreDifferences` 등): RollingSync가 새 정의로 비교하기 전에 완료로 처리해 sync 없이 OutOfSync로 남거나 wave 순서가 지켜지지 않을 수 있다. 정의 변경과 버전 변경은 PR을 나누고, 머지 후 OutOfSync가 남으면 `olm-crds-<cluster>`, `olm-<cluster>` 순서로 수동 sync한다.
 - 버전의 단일 출처는 `02-components/olm/olm-crds/kustomization.yaml`과 `02-components/olm/olm/kustomization.yaml`의 URL이며, **두 파일의 버전은 항상 같아야 한다**.
