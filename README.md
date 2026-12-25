@@ -1,7 +1,10 @@
 ## k8s infra init
 
 ### Cilium (For CNI part of load balance and network policies)
-Argo CD가 배포한다(직접 설치하지 않는다). 정의: `01-application-sets/cilium.yaml`, values: `02-components/cilium/`. 구조는 아래 "Argo CD 구조" 참고.
+Argo CD가 배포한다(직접 설치하지 않는다). 설치 대상: `02-components/cilium/appset/<name>-values.yaml`, 릴리스: `02-components/cilium/appset/templates/`, chart 버전: `appset/values.yaml`의 `versions`, values: `02-components/cilium/<release>/`. 구조는 아래 "Argo CD 구조" 참고.
+
+- `cilium` 릴리스는 `cilium/<cluster>-values.yaml`이 필수다(`k8sServiceHost`, `k8sServicePort`, `cluster.name`, `cluster.id`).
+- chart가 `cilium-ca`와 hubble 인증서를 렌더링할 때마다 새로 만든다. `main`에 커밋이 반영되면 `cilium-<cluster>`가 sync되면서 인증서 Secret이 바뀔 수 있다(Pod는 재시작하지 않는다).
 
 ### OLM (operator lifecycle manager)
 
@@ -70,17 +73,43 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 
 ### 02-components 디렉터리 규칙
 
+컴포넌트에 `appset/` 디렉터리가 있는지에 따라 values 규칙이 다르다.
+
+**`appset/`이 있는 컴포넌트** (클러스터마다 ApplicationSet이 따로다)
+
+```
+ApplicationSet <component> (01-application-sets/<component>.yaml)   appset/*-values.yaml 마다
+ └─ Application <component>-<cluster>-appset (project bootstrap)
+     └─ ApplicationSet <component>-<cluster>-appset (02-components/<component>/appset, RollingSync)
+         └─ Application <release>-<cluster>
+
+02-components/<component>/
+  appset/Chart.yaml, templates/       # 릴리스 목록과 배포 순서(wave)
+  appset/values.yaml                  # 기본 chart 버전(versions.<release>). 클러스터 목록이 아니다
+  appset/<name>-values.yaml           # 설치 대상의 유일한 기준. global.cluster 필수, versions.<release> override 선택
+  <release>/values.yaml               # 공통 values (로컬 chart면 Chart.yaml, templates/도 같은 디렉터리)
+  <release>/<cluster>-values.yaml     # 선택. 없으면 공통 values로 설치한다
+```
+
+- 클러스터 추가: `appset/`에 `global.cluster`를 적은 `*-values.yaml`을 만든다. 파일 이름은 `-values.yaml`로 끝나면 자유다. 컴포넌트의 모든 릴리스가 배포된다.
+- `<release>/` 아래 파일 이름은 반드시 `<cluster>-values.yaml`(클러스터 이름과 동일)이다. 다르면 읽히지 않는다. `global.cluster`는 쓰지 않는다.
+- 클러스터 파일이 없으면 안 되는 릴리스는 `appset/values.yaml`의 `requiredClusterValues`에 적는다. 파일이 없으면 Argo CD가 렌더링 에러를 내고 sync하지 않는다.
+- 클러스터 제거: `appset/` 파일을 지우면 Application `<component>-<cluster>-appset`만 없어진다. **ApplicationSet `<component>-<cluster>-appset`과 컴포넌트 Application은 남아 `main`의 변경을 계속 배포한다.** 멈추려면 `kubectl delete applicationset -n argo <component>-<cluster>-appset`을 실행한다(클러스터 리소스는 남는다).
+- `global.cluster` 실수: 값이 없거나 두 파일에서 같으면 ApplicationSet `<component>`가 에러가 되어 그 컴포넌트의 클러스터 추가/제거가 멈춘다. 오타면 기존 클러스터는 위의 "제거" 상태가 되고 오타 이름의 것이 새로 생긴다(`<release>/` 파일이 있으면 PR 검사가 실패한다).
+- PR 검사 `validate-appset-values`: 클러스터 값 누락/형식/중복, 알 수 없는 키와 `versions` 오타, `<release>/`의 파일 이름 오타와 `global.cluster`, 필수 클러스터 파일 누락, appset chart 렌더링 실패. 로컬 실행: `ruby scripts/validate-appset-values.rb`
+- **RollingSync는 wave 순서를 보장하지 않는다.** Application마다 따로 감지한 revision으로 판단하므로, 뒤 wave가 새 커밋을 먼저 감지하면 앞 wave를 기다리지 않는다. 순서가 필요한 변경(CRD -> 본체 등)은 PR을 나눠 앞 릴리스가 Synced/Healthy가 된 것을 확인하고 다음을 머지한다.
+- **Application 정의만 바꾸는 변경**(버전, `appset/templates`): RollingSync가 새 정의로 비교하기 전에 완료로 처리해 sync 없이 OutOfSync로 남을 수 있다. 머지 후 OutOfSync가 남으면 wave 순서대로 수동 sync한다.
+
+**`appset/`이 없는 컴포넌트** (ApplicationSet 하나가 모든 클러스터를 만든다)
+
 ```
 02-components/<component>/<release>/
-  values.yaml              # 공통 values (upstream chart면 values만, 로컬 chart면 Chart.yaml, templates/도 같은 디렉터리)
+  values.yaml              # 공통 values
   <cluster>-values.yaml    # 이 파일이 있으면 해당 클러스터에 배포. 반드시 global.cluster: <클러스터명> 포함
 ```
 
 - 예약 파라미터는 `release`(ApplicationSet의 릴리스 항목)와 `global`(values 파일의 `global` 키)뿐이다. `global.cluster`는 필수, `global.version`은 클러스터별 chart 버전 override(선택)이다.
-- gateway-api CRD는 2단계로 올린다: 먼저 live와 같은 v1.5.1을 `gateway-api/lomeone-values.yaml`의 `global.version`으로 인수하고, 이후 별도 PR에서 override를 제거해 ApplicationSet 기본 버전(v1.7.0)으로 올린다.
 - `appprojects`는 hub 클러스터 전용이라 `<cluster>-values.yaml` 규칙의 예외이다.
-- `olm`은 예외다. 클러스터당 values 파일이 `olm/appset/`에 하나만 있고 파일 이름도 클러스터 이름과 달라도 된다(아래 "olm 컴포넌트").
-- `02-components/olm/appset`은 릴리스가 아니라 클러스터별 ApplicationSet을 렌더링하는 chart다(아래 "olm 컴포넌트").
 
 ### `-addons` 릴리스
 
@@ -102,23 +131,8 @@ Application/ApplicationSet/AppProject 이름은 hub의 `argo` namespace에서 re
 
 OLM 업스트림 문서(olm.operatorframework.io)는 `operator-sdk olm install`만 안내하고 Helm/kustomize/GitOps 설치 방법이 없다. 그래서 이 repo에는 매니페스트를 두지 않고, 각 `kustomization.yaml`이 **업스트림 릴리스 자산(`crds.yaml`, `olm.yaml`)을 버전 고정 URL로 직접 참조**하며(`https://github.com/operator-framework/operator-lifecycle-manager/releases/download/<version>/...`), 변경은 `patches`로만 한다(CRD/Namespace에 `Delete=false,Prune=false`, `operators` 앱이 관리하는 `global-operators` OperatorGroup 제외). 참고: 업스트림 repo의 `deploy/upstream/quickstart/*.yaml`은 릴리스 자산과 내용이 달라 쓰지 않는다. CRD(`olm-crds`)는 wave 1, 나머지(`olm`)는 wave 2이며 둘 다 `ServerSideApply=true`(CRD가 커서 client-side apply 불가)이다.
 
-배포 순서(RollingSync)는 클러스터마다 독립적으로 진행된다. 한 클러스터가 멈춰도 다른 클러스터의 배포를 막지 않는다.
+구조와 values 규칙은 위 "`appset/`이 있는 컴포넌트"를 따른다. 릴리스는 `olm-crds`(wave 1), `olm`(wave 2)이다. 둘 다 kustomize라 `<release>/`에 values 파일을 두지 않고 버전 override(`versions`)도 없다.
 
-```
-ApplicationSet olm (01-application-sets/olm.yaml)            olm/appset/*-values.yaml 마다
- └─ Application olm-<cluster>-appset (project bootstrap)
-     └─ ApplicationSet olm-<cluster>-appset (02-components/olm/appset, RollingSync)
-         ├─ Application olm-crds-<cluster> (wave 1)
-         └─ Application olm-<cluster>      (wave 2)
-```
-
-- **values 규칙이 다른 컴포넌트와 다르다(olm만)**: `02-components/olm/appset/*-values.yaml`이 유일한 클러스터 목록이다. 클러스터당 파일 하나이고 `global.cluster`로 판별한다. 파일 이름은 `-values.yaml`로 끝나면 자유다. `olm-crds/`와 `olm/`에는 values 파일을 두지 않는다(읽지 않는다). chart 기본값인 `appset/values.yaml`은 클러스터 목록이 아니다.
-- 클러스터 추가: `appset/`에 `global.cluster`를 적은 `*-values.yaml`을 만든다. `olm-crds`와 `olm`이 함께 배포된다.
-- 클러스터 제거: values 파일을 지우면 Application `olm-<cluster>-appset`만 없어진다. **ApplicationSet `olm-<cluster>-appset`과 컴포넌트 Application은 남아 `main`의 변경을 계속 배포한다.** 배포를 멈추려면 `kubectl delete applicationset -n argo olm-<cluster>-appset`을 실행한다(컴포넌트 Application이 함께 없어지고 OLM 리소스는 남는다).
-- `global.cluster` 실수: 값이 없으면 ApplicationSet `olm`이 에러가 되어 모든 클러스터의 추가/제거가 멈춘다. 값이 두 파일에서 같으면 이름 중복 에러가 난다. 오타면 기존 클러스터는 위의 "제거" 상태가 되고, 오타 이름의 Application과 ApplicationSet이 새로 생긴다. 오타를 고친 뒤 남은 것은 `kubectl delete applicationset -n argo olm-<오타>-appset`으로 지운다.
-- PR 검사 `validate-olm-values`가 값 누락, 형식 오류, 중복, 파일 0개, `olm-crds/`나 `olm/`에 잘못 둔 values 파일을 찾는다. **등록되지 않은 클러스터 이름(오타)은 찾지 못한다.** 로컬 실행: `ruby scripts/validate-olm-values.rb`
-- **Application 정의만 바꾸는 변경**(`appset/templates`의 `path`, `ignoreDifferences` 등): RollingSync가 새 정의로 비교하기 전에 완료로 처리해 sync 없이 OutOfSync로 남거나 wave 순서가 지켜지지 않을 수 있다. 정의 변경과 버전 변경은 PR을 나누고, 머지 후 OutOfSync가 남으면 `olm-crds-<cluster>`, `olm-<cluster>` 순서로 수동 sync한다.
-- **버전 변경 때 `olm-crds`가 먼저 배포된다는 보장은 없다.** RollingSync는 Application마다 따로 감지한 revision으로 판단하므로, `olm`이 새 커밋을 먼저 감지하면 `olm-crds`를 기다리지 않는다. 새 버전의 `olm`이 새 CRD를 먼저 요구하면 PR을 나눠 `olm-crds`를 먼저 머지하고, Synced/Healthy를 확인한 뒤 `olm`을 머지한다(이때만 두 버전이 잠시 다르다).
 - 버전의 단일 출처는 `02-components/olm/olm-crds/kustomization.yaml`과 `02-components/olm/olm/kustomization.yaml`의 URL이며, **두 파일의 버전은 항상 같아야 한다**.
 - 업그레이드: 두 파일의 URL 버전을 바꾸고, 변경 전/후 `kubectl kustomize 02-components/olm/olm-crds`, `.../olm` 렌더링을 비교(diff)해 PR에 첨부한다. 렌더링 시점에 github 접근이 필요하다.
 - 롤백(버전 되돌리기) 주의: RollingSync가 실행하는 sync는 prune을 하지 않는다(생성된 Application에 `syncPolicy.automated.prune`이 없음). 새 버전에서 추가된 리소스(예: v0.46.0의 NetworkPolicy 7개)는 revert해도 남고 OutOfSync로 보이므로, 확인 후 해당 리소스만 수동으로 prune한다.

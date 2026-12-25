@@ -1,0 +1,130 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# appset 구조 컴포넌트(02-components/<component>/appset/Chart.yaml 이 있는 것)의 values 파일 검사. 의존성: ruby(표준 라이브러리)
+#   appset/*-values.yaml         클러스터 목록(global.cluster)과 클러스터별 chart 버전(versions). 파일 이름은 자유다.
+#   <release>/<cluster>-values.yaml  선택. 파일 이름이 클러스터 이름이 아니면 읽히지 않고 기본값으로 설치되므로 여기서 막는다.
+# appset이 없는 컴포넌트는 규칙이 달라 검사하지 않는다.
+# 클러스터가 Argo CD에 등록되어 있는지는 알 수 없으므로 appset의 global.cluster 오타는 찾지 못한다.
+# 사용법: ruby scripts/validate-appset-values.rb [repo 경로]
+require 'date'
+require 'yaml'
+
+# Application 이름에 들어가므로 소문자, 숫자, -만 허용한다.
+CLUSTER_NAME = /\A[a-z0-9]([-a-z0-9]*[a-z0-9])?\z/.freeze
+
+Dir.chdir(ARGV[0] || File.expand_path('..', __dir__))
+@errors = []
+
+# 파일 하나를 YAML mapping으로 읽는다. 읽을 수 없으면 에러를 남기고 nil을 돌려준다.
+def load_mapping(file)
+  text = File.read(file, encoding: 'UTF-8')
+  doc_count = YAML.parse_stream(text).children.size
+  values = YAML.safe_load(text, permitted_classes: [Date, Time], aliases: true)
+  return values || {} if doc_count <= 1 && (values.nil? || values == false || values.is_a?(Hash))
+
+  @errors << "#{file}: must be a single YAML mapping"
+  nil
+rescue StandardError, Psych::SyntaxError => e
+  @errors << "#{file}: invalid YAML: #{e.message}"
+  nil
+end
+
+# appset/*-values.yaml을 검사하고 클러스터 이름 목록을 돌려준다.
+def cluster_list(appset_dir, default_versions)
+  clusters = Hash.new { |h, k| h[k] = [] }
+  files = Dir.glob("#{appset_dir}/*-values.yaml").sort
+  @errors << "#{appset_dir}: no *-values.yaml files (the cluster list is empty)" if files.empty?
+
+  files.each do |file|
+    values = load_mapping(file)
+    next unless values
+
+    (values.keys - %w[global versions]).each { |k| @errors << "#{file}: unknown key #{k.inspect} (only global, versions)" }
+
+    global = values['global']
+    cluster = global.is_a?(Hash) ? global['cluster'] : nil
+    if cluster.nil? || cluster == ''
+      @errors << "#{file}: global.cluster is missing or empty"
+    elsif !cluster.is_a?(String) || !cluster.match?(CLUSTER_NAME)
+      @errors << "#{file}: global.cluster must be a cluster name (lowercase letters, digits, '-'), got #{cluster.inspect}"
+    else
+      clusters[cluster] << file
+    end
+    (global.keys - ['cluster']).each { |k| @errors << "#{file}: unknown key global.#{k} (chart versions go in versions.<release>)" } if global.is_a?(Hash)
+
+    versions = values['versions']
+    next if versions.nil?
+
+    unless versions.is_a?(Hash)
+      @errors << "#{file}: versions must be a mapping"
+      next
+    end
+    versions.each do |release, version|
+      @errors << "#{file}: versions.#{release} is not a versioned release (#{default_versions.keys.join(', ')})" unless default_versions.key?(release)
+      @errors << "#{file}: versions.#{release} must be a non-empty string" unless version.is_a?(String) && !version.empty?
+    end
+  end
+
+  clusters.each do |cluster, paths|
+    @errors << "global.cluster #{cluster.inspect} is used by more than one file: #{paths.join(', ')}" if paths.size > 1
+  end
+  clusters.keys.sort
+end
+
+def check_release_dir(dir, clusters)
+  files = Dir.children(dir).select { |f| File.file?("#{dir}/#{f}") }.sort
+  kustomize = files.include?('kustomization.yaml')
+  unless kustomize || files.include?('values.yaml') || files.include?('Chart.yaml')
+    @errors << "#{dir}: not a release directory (no values.yaml, Chart.yaml or kustomization.yaml). Check the directory name"
+  end
+
+  files.each do |name|
+    next if %w[Chart.yaml Chart.lock kustomization.yaml].include?(name)
+    next unless name =~ /\.ya?ml\z/i || name.include?('values')
+
+    file = "#{dir}/#{name}"
+    if kustomize
+      @errors << "#{file}: not used, this release is built with kustomize"
+      next
+    end
+    cluster = name[/\A(.+)-values\.yaml\z/, 1]
+    unless name == 'values.yaml' || clusters.include?(cluster)
+      @errors << "#{file}: not used. Use values.yaml or <cluster>-values.yaml (clusters: #{clusters.join(', ')})"
+      next
+    end
+    global = load_mapping(file)&.fetch('global', nil)
+    if global.is_a?(Hash) && global.key?('cluster')
+      @errors << "#{file}: remove global.cluster (the cluster comes from appset/ and the file name)"
+    end
+    if global.is_a?(Hash) && global.key?('version')
+      @errors << "#{file}: global.version is not used, set versions.<release> in appset/"
+    end
+  end
+end
+
+appsets = Dir.glob('02-components/*/appset/Chart.yaml').sort.map { |f| File.dirname(f) }
+@errors << '02-components/*/appset: no appset chart found' if appsets.empty?
+
+summary = appsets.map do |appset_dir|
+  component_dir = File.dirname(appset_dir)
+  defaults = load_mapping("#{appset_dir}/values.yaml") || {}
+  clusters = cluster_list(appset_dir, defaults['versions'] || {})
+
+  (Dir.glob("#{component_dir}/*/") - ["#{appset_dir}/"]).sort.each { |d| check_release_dir(d.chomp('/'), clusters) }
+
+  # 클러스터별 파일이 없으면 설치하면 안 되는 릴리스 (appset/values.yaml의 requiredClusterValues)
+  Array(defaults['requiredClusterValues']).product(clusters).each do |release, cluster|
+    file = "#{component_dir}/#{release}/#{cluster}-values.yaml"
+    @errors << "#{file}: required for this release, but missing" unless File.file?(file)
+  end
+
+  "#{File.basename(component_dir)}: #{clusters.join(', ')}"
+end
+
+if @errors.empty?
+  puts "validate-appset-values: OK (#{summary.join('; ')})"
+else
+  @errors.each { |e| warn "ERROR: #{e}" }
+  exit 1
+end
