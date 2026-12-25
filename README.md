@@ -55,9 +55,9 @@ helm upgrade --install external-dns ./external-dns -f ./external-dns/overwrite-v
 
 ### argo cd
 
-Argo CD는 `argo/argo-cd` chart(argo-cd, argocd-image-updater, argo-rollouts를 dependency로 묶은 umbrella chart)이고, 설치된 뒤에는 `root-infra` 아래의 Application `argocd`(`01-application-sets/argocd.yaml`)가 관리한다.
+Argo CD는 `03-components/argo/argo-cd` chart(argo-cd, argocd-image-updater, argo-rollouts를 dependency로 묶은 umbrella chart)이고, 설치된 뒤에는 `root-infra` 아래의 Application `argocd`(`01-application-sets/argocd.yaml`)가 관리한다.
 
-- sync는 **수동**이다. `argo/argo-cd`를 바꾼 PR을 머지한 뒤 diff를 확인하고 sync한다.
+- sync는 **수동**이다. `03-components/argo/argo-cd`를 바꾼 PR을 머지한 뒤 diff를 확인하고 sync한다.
 
 ```bash
 argocd app diff argocd
@@ -121,6 +121,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 
 - 예약 파라미터는 `release`(ApplicationSet의 릴리스 항목)와 `global`(values 파일의 `global` 키)뿐이다. `global.cluster`는 필수, `global.version`은 클러스터별 chart 버전 override(선택)이다.
 - `appprojects`는 hub 클러스터 전용이라 `<cluster>-values.yaml` 규칙의 예외이다.
+- `argo/argo-cd`도 예외이다. ApplicationSet 없이 Application `argocd`가 직접 보며 `values.yaml`만 읽는다(`<cluster>-values.yaml`을 추가해도 읽히지 않는다).
 
 ### `-addons` 릴리스
 
