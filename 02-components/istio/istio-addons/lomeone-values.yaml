@@ -1,5 +1,3 @@
-global:
-  cluster: lomeone
 prometheus:
   name: istio-prometheus
   serviceAccount:

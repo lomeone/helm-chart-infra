@@ -1,0 +1,18 @@
+# 클러스터 이름. 01-application-sets/istio.yaml이 이 디렉터리의 *-values.yaml마다 global.cluster를 주입한다 (여기에 쓰지 않는다).
+cluster: ""
+
+# 기본 chart 버전. 클러스터별로 다르게 하려면 <name>-values.yaml의 versions.<release>에 적는다.
+# Istio in-place 업그레이드는 직전 minor에서만 가능하다(1.30 -> 1.31 -> 1.32 순서, 다음 minor는 릴리스 상황에 따라).
+# Istio 1.32.x는 Gateway API v1.7.x 기준(Istio 1.32.2 go.mod: v1.7.0, 여기서는 최신 patch v1.7.1)이다. CRD를 Istio보다 먼저 올린다.
+# 다음 Istio minor로 올릴 때 해당 버전의 Gateway API 기준을 다시 확인한다.
+versions:
+  gateway-api: "v1.7.1"   # git tag
+  istio-base: "1.32.2"
+  istiod: "1.32.2"
+  cni: "1.32.2"
+  ztunnel: "1.32.2"
+
+# 02-components/istio/<release>/<cluster>-values.yaml 이 없으면 설치하면 안 되는 릴리스.
+# istio-gateway: values.yaml의 securityGroups/ACM/hostNames는 AWS 계정과 VPC에 묶인 값이라 클러스터마다 정해야 한다.
+requiredClusterValues:
+  - istio-gateway
