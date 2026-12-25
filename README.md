@@ -79,6 +79,8 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 - 예약 파라미터는 `release`(ApplicationSet의 릴리스 항목)와 `global`(values 파일의 `global` 키)뿐이다. `global.cluster`는 필수, `global.version`은 클러스터별 chart 버전 override(선택)이다.
 - gateway-api CRD는 2단계로 올린다: 먼저 live와 같은 v1.5.1을 `gateway-api/lomeone-values.yaml`의 `global.version`으로 인수하고, 이후 별도 PR에서 override를 제거해 ApplicationSet 기본 버전(v1.7.0)으로 올린다.
 - `appprojects`는 hub 클러스터 전용이라 `<cluster>-values.yaml` 규칙의 예외이다.
+- `olm`은 예외다. 클러스터당 values 파일이 `olm/appset/`에 하나만 있고 파일 이름도 클러스터 이름과 달라도 된다(아래 "olm 컴포넌트").
+- `02-components/olm/appset`은 릴리스가 아니라 클러스터별 ApplicationSet을 렌더링하는 chart다(아래 "olm 컴포넌트").
 
 ### `-addons` 릴리스
 
@@ -98,8 +100,25 @@ Application/ApplicationSet/AppProject 이름은 hub의 `argo` namespace에서 re
 
 ### olm 컴포넌트 (Operator Lifecycle Manager)
 
-OLM 업스트림 문서(olm.operatorframework.io)는 `operator-sdk olm install`만 안내하고 Helm/kustomize/GitOps 설치 방법이 없다. 그래서 이 repo에는 매니페스트를 두지 않고, 각 `kustomization.yaml`이 **업스트림 릴리스 자산(`crds.yaml`, `olm.yaml`)을 버전 고정 URL로 직접 참조**하며(`https://github.com/operator-framework/operator-lifecycle-manager/releases/download/<version>/...`), 변경은 `patches`로만 한다(CRD/Namespace에 `Delete=false,Prune=false`, `operators` 앱이 관리하는 `global-operators` OperatorGroup 제외). 참고: 업스트림 repo의 `deploy/upstream/quickstart/*.yaml`은 릴리스 자산과 내용이 달라 쓰지 않는다. CRD(`olm-crds`, wave 1)가 먼저, 나머지(`olm`, wave 2)가 그 다음이며 둘 다 `ServerSideApply=true`(CRD가 커서 client-side apply 불가)이다.
+OLM 업스트림 문서(olm.operatorframework.io)는 `operator-sdk olm install`만 안내하고 Helm/kustomize/GitOps 설치 방법이 없다. 그래서 이 repo에는 매니페스트를 두지 않고, 각 `kustomization.yaml`이 **업스트림 릴리스 자산(`crds.yaml`, `olm.yaml`)을 버전 고정 URL로 직접 참조**하며(`https://github.com/operator-framework/operator-lifecycle-manager/releases/download/<version>/...`), 변경은 `patches`로만 한다(CRD/Namespace에 `Delete=false,Prune=false`, `operators` 앱이 관리하는 `global-operators` OperatorGroup 제외). 참고: 업스트림 repo의 `deploy/upstream/quickstart/*.yaml`은 릴리스 자산과 내용이 달라 쓰지 않는다. CRD(`olm-crds`)는 wave 1, 나머지(`olm`)는 wave 2이며 둘 다 `ServerSideApply=true`(CRD가 커서 client-side apply 불가)이다.
 
+배포 순서(RollingSync)는 클러스터마다 독립적으로 진행된다. 한 클러스터가 멈춰도 다른 클러스터의 배포를 막지 않는다.
+
+```
+ApplicationSet olm (01-application-sets/olm.yaml)            olm/appset/*-values.yaml 마다
+ └─ Application olm-<cluster>-appset (project bootstrap)
+     └─ ApplicationSet olm-<cluster>-appset (02-components/olm/appset, RollingSync)
+         ├─ Application olm-crds-<cluster> (wave 1)
+         └─ Application olm-<cluster>      (wave 2)
+```
+
+- **values 규칙이 다른 컴포넌트와 다르다(olm만)**: `02-components/olm/appset/*-values.yaml`이 유일한 클러스터 목록이다. 클러스터당 파일 하나이고 `global.cluster`로 판별한다. 파일 이름은 `-values.yaml`로 끝나면 자유다. `olm-crds/`와 `olm/`에는 values 파일을 두지 않는다(읽지 않는다). chart 기본값인 `appset/values.yaml`은 클러스터 목록이 아니다.
+- 클러스터 추가: `appset/`에 `global.cluster`를 적은 `*-values.yaml`을 만든다. `olm-crds`와 `olm`이 함께 배포된다.
+- 클러스터 제거: values 파일을 지우면 Application `olm-<cluster>-appset`만 없어진다. **ApplicationSet `olm-<cluster>-appset`과 컴포넌트 Application은 남아 `main`의 변경을 계속 배포한다.** 배포를 멈추려면 `kubectl delete applicationset -n argo olm-<cluster>-appset`을 실행한다(컴포넌트 Application이 함께 없어지고 OLM 리소스는 남는다).
+- `global.cluster` 실수: 값이 없으면 ApplicationSet `olm`이 에러가 되어 모든 클러스터의 추가/제거가 멈춘다. 값이 두 파일에서 같으면 이름 중복 에러가 난다. 오타면 기존 클러스터는 위의 "제거" 상태가 되고, 오타 이름의 Application과 ApplicationSet이 새로 생긴다. 오타를 고친 뒤 남은 것은 `kubectl delete applicationset -n argo olm-<오타>-appset`으로 지운다.
+- PR 검사 `validate-olm-values`가 값 누락, 형식 오류, 중복, 파일 0개, `olm-crds/`나 `olm/`에 잘못 둔 values 파일을 찾는다. **등록되지 않은 클러스터 이름(오타)은 찾지 못한다.** 로컬 실행: `ruby scripts/validate-olm-values.rb`
+- **Application 정의만 바꾸는 변경**(`appset/templates`의 `path`, `ignoreDifferences` 등): RollingSync가 새 정의로 비교하기 전에 완료로 처리해 sync 없이 OutOfSync로 남거나 wave 순서가 지켜지지 않을 수 있다. 정의 변경과 버전 변경은 PR을 나누고, 머지 후 OutOfSync가 남으면 `olm-crds-<cluster>`, `olm-<cluster>` 순서로 수동 sync한다.
+- **버전 변경 때 `olm-crds`가 먼저 배포된다는 보장은 없다.** RollingSync는 Application마다 따로 감지한 revision으로 판단하므로, `olm`이 새 커밋을 먼저 감지하면 `olm-crds`를 기다리지 않는다. 새 버전의 `olm`이 새 CRD를 먼저 요구하면 PR을 나눠 `olm-crds`를 먼저 머지하고, Synced/Healthy를 확인한 뒤 `olm`을 머지한다(이때만 두 버전이 잠시 다르다).
 - 버전의 단일 출처는 `02-components/olm/olm-crds/kustomization.yaml`과 `02-components/olm/olm/kustomization.yaml`의 URL이며, **두 파일의 버전은 항상 같아야 한다**.
 - 업그레이드: 두 파일의 URL 버전을 바꾸고, 변경 전/후 `kubectl kustomize 02-components/olm/olm-crds`, `.../olm` 렌더링을 비교(diff)해 PR에 첨부한다. 렌더링 시점에 github 접근이 필요하다.
 - 롤백(버전 되돌리기) 주의: RollingSync가 실행하는 sync는 prune을 하지 않는다(생성된 Application에 `syncPolicy.automated.prune`이 없음). 새 버전에서 추가된 리소스(예: v0.46.0의 NetworkPolicy 7개)는 revert해도 남고 OutOfSync로 보이므로, 확인 후 해당 리소스만 수동으로 prune한다.
