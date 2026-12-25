@@ -42,7 +42,7 @@ helmfile apply -f ./karpenter/helmfile.yaml
 
 ### istio (For service mesh)
 
-Gateway API CRD를 포함해 Argo CD가 배포한다(직접 설치하지 않는다). 정의: `01-application-sets/istio.yaml`, values: `02-components/istio/`. namespace의 ambient 등록은 `namespaces` 컴포넌트의 `mesh: ambient`로 한다(아래 "Namespace 관리" 참고).
+Gateway API CRD를 포함해 Argo CD가 배포한다(직접 설치하지 않는다). 설치 대상: `02-components/istio/appset/<name>-values.yaml`, 릴리스: `02-components/istio/appset/templates/`, chart/CRD 버전: `appset/values.yaml`의 `versions`, values: `02-components/istio/<release>/`(`istio-gateway/<cluster>-values.yaml`은 필수). namespace의 ambient 등록은 `namespaces` 컴포넌트의 `mesh: ambient`로 한다(아래 "Namespace 관리" 참고).
 
 ### external-dns
 
