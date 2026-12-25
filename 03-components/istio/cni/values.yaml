@@ -1,0 +1,19 @@
+profile: ambient
+
+# 2026-12-16 gcr.io/istio-release, registry.istio.io/release 종료 공지: 최상위 hub와 global.hub를 모두 설정한다.
+hub: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/docker-hub/istio
+
+global:
+  hub: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/docker-hub/istio
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 128Mi
+  limits:
+    memory: 128Mi
+
+ambient:
+  enabled: true
+  ipv6: false
+  reconcileIptablesOnStartup: true

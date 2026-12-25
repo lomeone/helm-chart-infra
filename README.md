@@ -1,9 +1,10 @@
 ## k8s infra init
 
 ### Cilium (For CNI part of load balance and network policies)
-```bash
-helmfile apply -f ./cilium/helmfile.yaml
-```
+Argo CD가 배포한다(직접 설치하지 않는다). 설치 대상: `02-installs/cilium/<name>-values.yaml`, 릴리스: `02-installs/cilium/templates/`, chart 버전: `02-installs/cilium/values.yaml`의 `versions`, values: `03-components/cilium/<release>/`. 구조는 아래 "Argo CD 구조" 참고.
+
+- `cilium` 릴리스는 `cilium/<cluster>-values.yaml`이 필수다(`k8sServiceHost`, `k8sServicePort`, `cluster.name`, `cluster.id`).
+- chart가 `cilium-ca`와 hubble 인증서를 렌더링할 때마다 새로 만든다. `main`에 커밋이 반영되면 `cilium-<cluster>`가 sync되면서 인증서 Secret이 바뀔 수 있다(Pod는 재시작하지 않는다).
 
 ### OLM (operator lifecycle manager)
 
@@ -44,16 +45,7 @@ helmfile apply -f ./karpenter/helmfile.yaml
 
 ### istio (For service mesh)
 
-```bash
-# Install gateway api crd(Experimental Channel)
-kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.4.0/experimental-install.yaml
-
-# Install istio using helmfile
-helmfile apply -f ./istio/helmfile.yaml
-
-## Register istio network(ambient mode and range for namespace)
-kubectl label namespace {namespace} istio.io/dataplane-mode=ambient
-```
+Gateway API CRD를 포함해 Argo CD가 배포한다(직접 설치하지 않는다). 설치 대상: `02-installs/istio/<name>-values.yaml`, 릴리스: `02-installs/istio/templates/`, chart/CRD 버전: `02-installs/istio/values.yaml`의 `versions`, values: `03-components/istio/<release>/`(`istio-gateway/<cluster>-values.yaml`은 필수). namespace의 ambient 등록은 `namespaces` 컴포넌트의 `mesh: ambient`로 한다(아래 "Namespace 관리" 참고).
 
 ### external-dns
 
@@ -76,20 +68,51 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 ```
 00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap AppProject + root-infra, root-apps Application)
 01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의
-02-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
+02-installs/          # 클러스터별 ApplicationSet chart와 설치 대상 클러스터 목록 (cilium, istio, olm)
+03-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
+02-components/        # 이전 경로의 사본. 전환 확인 후 삭제한다 (수정하려면 새 경로와 함께 고친다)
 04-services/          # 개발자 서비스(k8s-chart) 배포 구조와 서비스 등록 (04-services/README.md)
 ```
 
-### 02-components 디렉터리 규칙
+### 02-installs / 03-components 디렉터리 규칙
+
+컴포넌트에 `02-installs/<component>/`가 있는지에 따라 values 규칙이 다르다.
+
+**`02-installs/`에 있는 컴포넌트** (클러스터마다 ApplicationSet이 따로다)
 
 ```
-02-components/<component>/<release>/
-  values.yaml              # 공통 values (upstream chart면 values만, 로컬 chart면 Chart.yaml, templates/도 같은 디렉터리)
+ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/<component>/*-values.yaml 마다
+ └─ Application <component>-<cluster>-appset (project bootstrap)
+     └─ ApplicationSet <component>-<cluster>-appset (02-installs/<component>, RollingSync)
+         └─ Application <release>-<cluster>
+
+02-installs/<component>/
+  Chart.yaml, templates/              # 릴리스 목록과 배포 순서(wave)
+  values.yaml                         # 기본 chart 버전(versions.<release>). 클러스터 목록이 아니다
+  <name>-values.yaml                  # 설치 대상의 유일한 기준. global.cluster 필수, versions.<release> override 선택
+03-components/<component>/
+  <release>/values.yaml               # 공통 values (로컬 chart면 Chart.yaml, templates/도 같은 디렉터리)
+  <release>/<cluster>-values.yaml     # 선택. 없으면 공통 values로 설치한다
+```
+
+- 클러스터 추가: `02-installs/<component>/`에 `global.cluster`를 적은 `*-values.yaml`을 만든다. 파일 이름은 `-values.yaml`로 끝나면 자유다. 컴포넌트의 모든 릴리스가 배포된다.
+- `<release>/` 아래 파일 이름은 반드시 `<cluster>-values.yaml`(클러스터 이름과 동일)이다. 다르면 읽히지 않는다. `global.cluster`는 쓰지 않는다.
+- 클러스터 파일이 없으면 안 되는 릴리스는 `02-installs/<component>/values.yaml`의 `requiredClusterValues`에 적는다. 파일이 없으면 Argo CD가 렌더링 에러를 내고 sync하지 않는다.
+- 클러스터 제거: `02-installs/<component>/`의 클러스터 파일을 지우면 Application `<component>-<cluster>-appset`만 없어진다. **ApplicationSet `<component>-<cluster>-appset`과 컴포넌트 Application은 남아 `main`의 변경을 계속 배포한다.** 멈추려면 `kubectl delete applicationset -n argo <component>-<cluster>-appset`을 실행한다(클러스터 리소스는 남는다).
+- `global.cluster` 실수: 값이 없거나 두 파일에서 같으면 ApplicationSet `<component>`가 에러가 되어 그 컴포넌트의 클러스터 추가/제거가 멈춘다. 오타면 기존 클러스터는 위의 "제거" 상태가 되고 오타 이름의 것이 새로 생긴다(`<release>/` 파일이 있으면 PR 검사가 실패한다).
+- PR 검사 `validate-appset-values`: 클러스터 값 누락/형식/중복, 알 수 없는 키와 `versions` 오타, `<release>/`의 파일 이름 오타와 `global.cluster`, 필수 클러스터 파일 누락, appset chart 렌더링 실패, (전환 기간) `02-components` 사본 불일치. 로컬 실행: `ruby scripts/validate-appset-values.rb`
+- **RollingSync는 wave 순서를 보장하지 않는다.** Application마다 따로 감지한 revision으로 판단하므로, 뒤 wave가 새 커밋을 먼저 감지하면 앞 wave를 기다리지 않는다. 순서가 필요한 변경(CRD -> 본체 등)은 PR을 나눠 앞 릴리스가 Synced/Healthy가 된 것을 확인하고 다음을 머지한다.
+- **Application 정의만 바꾸는 변경**(버전, `02-installs/<component>/templates`): RollingSync가 새 정의로 비교하기 전에 완료로 처리해 sync 없이 OutOfSync로 남을 수 있다. 머지 후 OutOfSync가 남으면 wave 순서대로 수동 sync한다.
+
+**`02-installs/`에 없는 컴포넌트** (ApplicationSet 하나가 모든 클러스터를 만든다)
+
+```
+03-components/<component>/<release>/
+  values.yaml              # 공통 values
   <cluster>-values.yaml    # 이 파일이 있으면 해당 클러스터에 배포. 반드시 global.cluster: <클러스터명> 포함
 ```
 
 - 예약 파라미터는 `release`(ApplicationSet의 릴리스 항목)와 `global`(values 파일의 `global` 키)뿐이다. `global.cluster`는 필수, `global.version`은 클러스터별 chart 버전 override(선택)이다.
-- gateway-api CRD는 2단계로 올린다: 먼저 live와 같은 v1.5.1을 `gateway-api/lomeone-values.yaml`의 `global.version`으로 인수하고, 이후 별도 PR에서 override를 제거해 ApplicationSet 기본 버전(v1.7.0)으로 올린다.
 - `appprojects`는 hub 클러스터 전용이라 `<cluster>-values.yaml` 규칙의 예외이다.
 
 ### `-addons` 릴리스
@@ -98,7 +121,7 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 
 ### Namespace 관리
 
-- namespace는 이 repo의 `namespaces` 컴포넌트(`02-components/namespaces/namespaces/<cluster>-values.yaml`의 `namespaces`)에서만 만든다. 새 인프라 Application은 `CreateNamespace=true`를 쓰지 않는다. 개발자 영역(k8s-chart)에서는 만들지 않는다.
+- namespace는 이 repo의 `namespaces` 컴포넌트(`03-components/namespaces/namespaces/<cluster>-values.yaml`의 `namespaces`)에서만 만든다. 새 인프라 Application은 `CreateNamespace=true`를 쓰지 않는다. 개발자 영역(k8s-chart)에서는 만들지 않는다.
 - 관리 제외(`values.yaml`의 `reservedNamespaces`; 같은 이름을 넣으면 렌더링 실패): `kube-system`, `kube-public`, `kube-node-lease`, `default`(시스템), `argo`(Argo CD 자체), `olm`, `operators`(OLM 소유), `cilium-secrets`(cilium chart가 생성).
 - 추가 방법: `<cluster>-values.yaml`의 `namespaces.<name>`에 항목을 추가한다. 필드: `mesh: ambient`(라벨 `istio.io/dataplane-mode: ambient`, 다른 값은 에러), `podSecurity.{enforce,audit,warn}`(`privileged|baseline|restricted` -> `pod-security.kubernetes.io/<mode>` 라벨), `labels`, `annotations`.
 - 모든 Namespace에는 `argocd.argoproj.io/sync-options: Delete=false,Prune=false`가 붙어 Application이 지워져도 namespace와 안의 리소스는 삭제되지 않는다.
@@ -108,12 +131,12 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 
 Application/ApplicationSet/AppProject 이름은 hub의 `argo` namespace에서 repo 간에 공유된다. root는 `root-infra`(인프라)와 `root-apps`(서비스) 두 개이며 모두 이 repo에 있다. 서비스용 이름은 `svc-`로 시작하므로 인프라 리소스 이름에는 이 접두사를 쓰지 않는다.
 
-> 참고: 기존 `istio/helmfile.yaml`의 chart repo 주소(`https://istio-release.storage.googleapis.com/charts`)는 2026-12-16 폐기 대상이며 별도 PR에서 교체한다. 새 구조(`01-application-sets/istio.yaml`)는 `https://blob.istio.io/istio-release/charts`를 사용한다.
-
 ### olm 컴포넌트 (Operator Lifecycle Manager)
 
-OLM 업스트림 문서(olm.operatorframework.io)는 `operator-sdk olm install`만 안내하고 Helm/kustomize/GitOps 설치 방법이 없다. 그래서 이 repo에는 매니페스트를 두지 않고, 각 `kustomization.yaml`이 **업스트림 릴리스 자산(`crds.yaml`, `olm.yaml`)을 버전 고정 URL로 직접 참조**하며(`https://github.com/operator-framework/operator-lifecycle-manager/releases/download/<version>/...`), 변경은 `patches`로만 한다(CRD/Namespace에 `Delete=false,Prune=false`, `operators` 앱이 관리하는 `global-operators` OperatorGroup 제외). 참고: 업스트림 repo의 `deploy/upstream/quickstart/*.yaml`은 릴리스 자산과 내용이 달라 쓰지 않는다. CRD(`olm-crds`, wave 1)가 먼저, 나머지(`olm`, wave 2)가 그 다음이며 둘 다 `ServerSideApply=true`(CRD가 커서 client-side apply 불가)이다.
+OLM 업스트림 문서(olm.operatorframework.io)는 `operator-sdk olm install`만 안내하고 Helm/kustomize/GitOps 설치 방법이 없다. 그래서 이 repo에는 매니페스트를 두지 않고, 각 `kustomization.yaml`이 **업스트림 릴리스 자산(`crds.yaml`, `olm.yaml`)을 버전 고정 URL로 직접 참조**하며(`https://github.com/operator-framework/operator-lifecycle-manager/releases/download/<version>/...`), 변경은 `patches`로만 한다(CRD/Namespace에 `Delete=false,Prune=false`, `operators` 앱이 관리하는 `global-operators` OperatorGroup 제외). 참고: 업스트림 repo의 `deploy/upstream/quickstart/*.yaml`은 릴리스 자산과 내용이 달라 쓰지 않는다. CRD(`olm-crds`)는 wave 1, 나머지(`olm`)는 wave 2이며 둘 다 `ServerSideApply=true`(CRD가 커서 client-side apply 불가)이다.
 
-- 버전의 단일 출처는 `02-components/olm/olm-crds/kustomization.yaml`과 `02-components/olm/olm/kustomization.yaml`의 URL이며, **두 파일의 버전은 항상 같아야 한다**.
-- 업그레이드: 두 파일의 URL 버전을 바꾸고, 변경 전/후 `kubectl kustomize 02-components/olm/olm-crds`, `.../olm` 렌더링을 비교(diff)해 PR에 첨부한다. 렌더링 시점에 github 접근이 필요하다.
+구조와 values 규칙은 위 "`02-installs/`에 있는 컴포넌트"를 따른다. 릴리스는 `olm-crds`(wave 1), `olm`(wave 2)이다. 둘 다 kustomize라 `<release>/`에 values 파일을 두지 않고 버전 override(`versions`)도 없다.
+
+- 버전의 단일 출처는 `03-components/olm/olm-crds/kustomization.yaml`과 `03-components/olm/olm/kustomization.yaml`의 URL이며, **두 파일의 버전은 항상 같아야 한다**.
+- 업그레이드: 두 파일의 URL 버전을 바꾸고, 변경 전/후 `kubectl kustomize 03-components/olm/olm-crds`, `.../olm` 렌더링을 비교(diff)해 PR에 첨부한다. 렌더링 시점에 github 접근이 필요하다.
 - 롤백(버전 되돌리기) 주의: RollingSync가 실행하는 sync는 prune을 하지 않는다(생성된 Application에 `syncPolicy.automated.prune`이 없음). 새 버전에서 추가된 리소스(예: v0.46.0의 NetworkPolicy 7개)는 revert해도 남고 OutOfSync로 보이므로, 확인 후 해당 리소스만 수동으로 prune한다.

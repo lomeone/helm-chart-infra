@@ -1,0 +1,5 @@
+apiVersion: v2
+name: cilium-appset
+description: 클러스터 하나의 Cilium ApplicationSet(cilium -> cilium-addons 순서로 배포)을 렌더링한다. 01-application-sets/cilium.yaml이 클러스터마다 배포한다.
+type: application
+version: 0.1.0

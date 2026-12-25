@@ -1,4 +1,0 @@
-global:
-  cluster: lomeone
-  # 기본 버전(01-application-sets/istio.yaml)을 그대로 쓴다. Istio 1.31은 Gateway API v1.6.x 기준.
-  # 다음 단계(Istio 1.32)에서 v1.7.x로 올린다.

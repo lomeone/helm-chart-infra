@@ -1,0 +1,37 @@
+gatewayName: external-gateway
+
+hostNames:
+  - "lomeone.com"
+  - "moyemap.com"
+
+aws:
+  loadBalancer:
+    scheme: internet-facing
+    securityGroups:
+      - sg-021a36cffd44e8b26
+    acm:
+      certificates:
+        - arn:aws:acm:ap-northeast-2:396428372646:certificate/754e3112-b0e7-4bd4-8af4-9795010dfe94
+        - arn:aws:acm:ap-northeast-2:396428372646:certificate/d9b4a297-8109-4258-a0b1-6e4c31985ad5
+
+# Gateway 파드(istio-proxy) 리소스. Gateway API infrastructure.parametersRef로 istio에 전달
+# - memory: Node OOM 방지를 위해 request = limit
+# - cpu: request만 둔다. limits.cpu를 비우면 istio 기본 CPU limit(2000m)을 제거한다
+# - HPA가 CPU request 기준 50%에서 스케일아웃하므로 cpu request를 너무 낮추지 않는다
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    memory: 256Mi
+
+# Gateway 파드를 노드마다 1개씩 분산한다 (spot 노드 1대 회수/consolidation으로 외부 진입점이 모두 내려가는 것 방지)
+# resources와 같은 infrastructure.parametersRef ConfigMap으로 istio가 생성한 Deployment에 patch된다
+# - labelSelector를 비우면 gateway.networking.k8s.io/gateway-name: <gatewayName> 으로 채운다
+# - DoNotSchedule / matchLabelKeys 선택 이유는 03-components/istio/istiod/values.yaml 주석 참고
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    matchLabelKeys:
+      - pod-template-hash

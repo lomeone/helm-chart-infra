@@ -17,8 +17,8 @@ root-apps (00-root-app/root-apps.yaml, 최초 1회 수동 적용)
 
 PR 하나로 다음을 함께 바꾼다.
 
-1. namespace가 없으면 `02-components/namespaces/namespaces/<cluster>-values.yaml`에 추가
-2. `02-components/appprojects/apps.yaml`의 `destinations`에 클러스터/namespace 추가
+1. namespace가 없으면 `03-components/namespaces/namespaces/<cluster>-values.yaml`에 추가
+2. `03-components/appprojects/apps.yaml`의 `destinations`에 클러스터/namespace 추가
 3. `04-services/services/<service>.yaml` 추가. 파일 이름이 서비스 이름이고 k8s-chart의 `services/<service>/`와 같아야 한다.
 
 ```yaml
