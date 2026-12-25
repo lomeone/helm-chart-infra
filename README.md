@@ -70,7 +70,6 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의
 02-installs/          # 클러스터별 ApplicationSet chart와 설치 대상 클러스터 목록 (cilium, istio, olm)
 03-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
-02-components/        # 이전 경로의 사본. 전환 확인 후 삭제한다 (수정하려면 새 경로와 함께 고친다)
 ```
 
 ### 02-installs / 03-components 디렉터리 규칙
@@ -99,7 +98,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 - 클러스터 파일이 없으면 안 되는 릴리스는 `02-installs/<component>/values.yaml`의 `requiredClusterValues`에 적는다. 파일이 없으면 Argo CD가 렌더링 에러를 내고 sync하지 않는다.
 - 클러스터 제거: `02-installs/<component>/`의 클러스터 파일을 지우면 Application `<component>-<cluster>-appset`만 없어진다. **ApplicationSet `<component>-<cluster>-appset`과 컴포넌트 Application은 남아 `main`의 변경을 계속 배포한다.** 멈추려면 `kubectl delete applicationset -n argo <component>-<cluster>-appset`을 실행한다(클러스터 리소스는 남는다).
 - `global.cluster` 실수: 값이 없거나 두 파일에서 같으면 ApplicationSet `<component>`가 에러가 되어 그 컴포넌트의 클러스터 추가/제거가 멈춘다. 오타면 기존 클러스터는 위의 "제거" 상태가 되고 오타 이름의 것이 새로 생긴다(`<release>/` 파일이 있으면 PR 검사가 실패한다).
-- PR 검사 `validate-appset-values`: 클러스터 값 누락/형식/중복, 알 수 없는 키와 `versions` 오타, `<release>/`의 파일 이름 오타와 `global.cluster`, 필수 클러스터 파일 누락, appset chart 렌더링 실패, (전환 기간) `02-components` 사본 불일치. 로컬 실행: `ruby scripts/validate-appset-values.rb`
+- PR 검사 `validate-appset-values`: 클러스터 값 누락/형식/중복, 알 수 없는 키와 `versions` 오타, `<release>/`의 파일 이름 오타와 `global.cluster`, 필수 클러스터 파일 누락, appset chart 렌더링 실패. 로컬 실행: `ruby scripts/validate-appset-values.rb`
 - **RollingSync는 wave 순서를 보장하지 않는다.** Application마다 따로 감지한 revision으로 판단하므로, 뒤 wave가 새 커밋을 먼저 감지하면 앞 wave를 기다리지 않는다. 순서가 필요한 변경(CRD -> 본체 등)은 PR을 나눠 앞 릴리스가 Synced/Healthy가 된 것을 확인하고 다음을 머지한다.
 - **Application 정의만 바꾸는 변경**(버전, `02-installs/<component>/templates`): RollingSync가 새 정의로 비교하기 전에 완료로 처리해 sync 없이 OutOfSync로 남을 수 있다. 머지 후 OutOfSync가 남으면 wave 순서대로 수동 sync한다.
 

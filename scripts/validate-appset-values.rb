@@ -122,19 +122,6 @@ summary = appsets.map do |appset_dir|
   "#{File.basename(component_dir)}: #{clusters.join(', ')}"
 end
 
-# 전환 기간(02-components를 지우기 전)에만 필요한 검사: 옛 경로의 spec이 아직 읽을 수 있으므로
-# 옛 파일과 새 파일은 경로 문자열을 빼고 같아야 한다. 02-components를 지우는 PR에서 함께 지운다.
-Dir.glob('02-components/**/*', File::FNM_DOTMATCH).select { |f| File.file?(f) }.sort.each do |old|
-  component, rest = old.delete_prefix('02-components/').split('/', 2)
-  new = if rest&.start_with?('appset/')
-          "02-installs/#{component}/#{rest.delete_prefix('appset/')}"
-        else
-          old.sub('02-components/', '03-components/')
-        end
-  expected = File.binread(old).gsub(%r{02-components/(cilium|istio|olm)/appset}, '02-installs/\\1').gsub('02-components', '03-components')
-  @errors << "#{old}: #{new} is missing or differs (edit both until 02-components is removed)" unless File.file?(new) && File.binread(new) == expected
-end
-
 if @errors.empty?
   puts "validate-appset-values: OK (#{summary.join('; ')})"
 else

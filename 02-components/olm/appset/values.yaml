@@ -1,2 +1,0 @@
-# 클러스터 이름. 01-application-sets/olm.yaml이 이 디렉터리의 *-values.yaml마다 global.cluster를 주입한다 (여기에 쓰지 않는다).
-cluster: ""
