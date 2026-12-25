@@ -2,7 +2,8 @@
 # 원래 root-infra 밖에서 만든 Application `argocd`를 같은 이름으로 넘겨받는다. 이름을 바꾸면 안 된다:
 # 이름이 Helm release name이고 리소스 tracking id의 접두사다.
 # sync는 수동이다. argo/argo-cd를 바꾼 커밋은 머지 후 직접 sync해야 반영된다.
-# finalizer를 달지 않는다: Application을 지워도 Argo CD 리소스가 함께 삭제되지 않게 한다.
+# 삭제 주의: finalizer가 없어 kubectl delete는 cascade하지 않는다. 그러나 argocd app delete와 API 삭제는 cascade가 기본이라
+# Argo CD 리소스가 함께 지워진다. 반드시 --cascade=false(UI는 Non-cascading)를 쓴다.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -11,7 +12,8 @@ metadata:
   annotations:
     # project infra를 만드는 appprojects(wave 0) 다음에 적용한다.
     argocd.argoproj.io/sync-wave: "1"
-    # 이 파일을 지우거나 root-infra를 지워도 Application은 남긴다.
+    # root-infra가 이 Application을 지우는 경우(파일 제거 prune, root-infra cascade 삭제)에만 적용된다.
+    # 이 Application의 관리 리소스(Argo CD 워크로드, CRD 등)는 보호하지 않는다.
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   project: infra
