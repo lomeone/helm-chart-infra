@@ -1,0 +1,55 @@
+# 개발자 서비스(k8s-chart)의 권한 경계. 허용 목록에 없는 것은 모두 거부된다.
+# 막지 못하는 것은 04-services/README.md "권한 경계" 참고.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argo
+spec:
+  description: Developer micro-services (k8s-chart)
+  sourceRepos:
+    - https://github.com/lomeone/k8s-chart.git
+    # application-base chart dependency용. Application source로 쓰려는 것이 아니라 repo-server에 레지스트리 인증을 넘기기 위해 필요하다
+    # (Argo repository secret의 url과 같은 형식이어야 한다).
+    - 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com
+  # 서비스를 등록할 때 namespace를 한 줄씩 추가한다. '*'나 인프라 namespace(argo, kube-system, istio-* 등)는 넣지 않는다.
+  destinations:
+    - name: lomeone
+      namespace: lomeone
+  # Namespace, ClusterRole, CRD 등 cluster-scoped 리소스 금지
+  clusterResourceWhitelist: []
+  # 의도적으로 뺀 것: Role/RoleBinding(Pod가 아래 목록에 없는 리소스를 직접 만들 수 있게 된다), Secret(ExternalSecret 사용),
+  # SecretStore, IAM 등 클라우드 리소스 CRD, NetworkPolicy류, EnvoyFilter, OLM 리소스.
+  namespaceResourceWhitelist:
+    - group: ''
+      kind: ConfigMap
+    - group: ''
+      kind: PersistentVolumeClaim
+    - group: ''
+      kind: Service
+    - group: ''
+      kind: ServiceAccount
+    - group: apps
+      kind: Deployment
+    - group: apps
+      kind: StatefulSet
+    - group: argoproj.io
+      kind: AnalysisTemplate
+    - group: argoproj.io
+      kind: Rollout
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: batch
+      kind: CronJob
+    - group: batch
+      kind: Job
+    - group: external-secrets.io
+      kind: ExternalSecret
+    - group: gateway.networking.k8s.io
+      kind: GRPCRoute
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+    - group: policy
+      kind: PodDisruptionBudget
+    - group: security.istio.io
+      kind: AuthorizationPolicy

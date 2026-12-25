@@ -1,0 +1,5 @@
+apiVersion: v2
+name: service-appset
+description: 서비스 하나의 ApplicationSet(클러스터별 Application 생성)을 렌더링한다. values는 ../services/<service>.yaml
+type: application
+version: 0.1.0

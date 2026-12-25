@@ -1,0 +1,14 @@
+# 서비스 이름. micro-services ApplicationSet이 등록 파일 이름으로 주입한다 (등록 파일에 쓰지 않는다).
+service: ""
+
+# --- 등록 파일(../services/<service>.yaml)에서 정하는 값 ---
+# 필수. 배포 namespace. namespaces 컴포넌트에 선언되어 있고 AppProject `apps`의 destinations에 있어야 한다.
+namespace: ""
+# 필수. 배포를 허용할 클러스터. k8s-chart에 <cluster>-values.yaml도 있어야 실제로 배포된다.
+clusters: []
+# false면 Application만 만들고 sync는 사람이 한다.
+autoSync: true
+# true면 clusters 순서대로 앞 클러스터가 Healthy가 된 뒤 다음을 sync한다. 이 경우 prune/selfHeal은 동작하지 않는다.
+rollingSync: false
+# 다른 Application이 배포한 리소스를 인수할 때만 잠시 true. 자동 sync를 끄고 FailOnSharedResource 보호를 해제한다.
+adoptExisting: false

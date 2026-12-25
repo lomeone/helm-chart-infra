@@ -1,0 +1,18 @@
+# 서비스용 ApplicationSet을 배포하는 Application(root-apps, svc-<service>-appset) 전용.
+# source는 이 repo뿐이다: k8s-chart는 argo namespace에 아무것도 만들 수 없다.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps-system
+  namespace: argo
+spec:
+  description: Micro-service ApplicationSets (managed by cluster admins)
+  sourceRepos:
+    - https://github.com/lomeone/helm-chart-infra.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argo
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: ApplicationSet

@@ -1,0 +1,43 @@
+# 서비스 발견용 ApplicationSet. services/<service>.yaml(등록 파일)마다 Application `svc-<service>-appset`을 만들고,
+# 그 Application이 service-appset chart로 서비스별 ApplicationSet `svc-<service>`를 배포한다.
+# 발견 기준은 k8s-chart의 디렉터리가 아니라 이 repo의 등록 파일이다: k8s-chart의 내용은 이 단계에 입력되지 않는다.
+# finalizer를 달지 않는다: 등록 해제가 워크로드 연쇄 삭제로 이어지지 않게 한다 (폐기 절차는 README).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: micro-services
+  namespace: argo
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - git:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        revision: main
+        files:
+          - path: '04-services/services/*.yaml'
+  template:
+    metadata:
+      name: 'svc-{{trimSuffix ".yaml" .path.filename}}-appset'
+    spec:
+      project: apps-system
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: argo
+      source:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        targetRevision: main
+        path: 04-services/service-appset
+        helm:
+          valueFiles:
+            - '../services/{{.path.filename}}'
+          parameters:
+            - name: service
+              value: '{{trimSuffix ".yaml" .path.filename}}'
+              forceString: true
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true

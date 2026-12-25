@@ -1,0 +1,79 @@
+{{- /*
+권한 경계: k8s-chart는 개발자가 쓰는 repo이므로 그 내용(values 키, 디렉터리/파일 이름)을 template에서 참조하지 않는다.
+git generator는 "<cluster>-values.yaml이 있는가"만 확인하고, 값은 전부 등록 파일에서 온다.
+generator의 `values`는 파일 내용보다 나중에 병합되므로 개발자가 같은 이름의 키로 덮어쓸 수 없다.
+templatePatch와, k8s-chart를 앞에 둔 matrix/merge generator는 쓰지 않는다.
+*/ -}}
+{{- if and .Values.rollingSync (or .Values.adoptExisting (not .Values.autoSync)) }}
+{{- fail "rollingSync cannot be combined with adoptExisting or autoSync=false: RollingSync triggers syncs by itself" }}
+{{- end }}
+{{- $svc := .Values.service }}
+{{- $repo := "https://github.com/lomeone/k8s-chart.git" }}
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: svc-{{ $svc }}
+  namespace: argo
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  {{- if .Values.rollingSync }}
+  strategy:
+    type: RollingSync
+    rollingSync:
+      steps:
+        {{- range .Values.clusters }}
+        - matchExpressions:
+            - key: helm-chart-infra/cluster
+              operator: In
+              values: [{{ . | quote }}]
+        {{- end }}
+  {{- end }}
+  generators:
+    {{- range .Values.clusters }}
+    - git:
+        repoURL: {{ $repo }}
+        revision: main
+        files:
+          - path: services/{{ $svc }}/{{ . }}-values.yaml
+        values:
+          cluster: {{ . | quote }}
+    {{- end }}
+  template:
+    metadata:
+      name: 'svc-{{ $svc }}-{{ "{{.values.cluster}}" }}'
+      labels:
+        helm-chart-infra/service: {{ $svc | quote }}
+        helm-chart-infra/cluster: '{{ "{{.values.cluster}}" }}'
+    spec:
+      project: apps
+      destination:
+        name: '{{ "{{.values.cluster}}" }}'
+        namespace: {{ .Values.namespace | quote }}
+      source:
+        repoURL: {{ $repo }}
+        targetRevision: main
+        path: services/{{ $svc }}
+        helm:
+          releaseName: {{ $svc | quote }}
+          valueFiles:
+            - '{{ "{{.values.cluster}}" }}-values.yaml'
+      syncPolicy:
+        {{- if and .Values.autoSync (not .Values.adoptExisting) (not .Values.rollingSync) }}
+        automated:
+          prune: true
+          selfHeal: true
+        {{- end }}
+        {{- if not .Values.adoptExisting }}
+        syncOptions:
+          # 다른 Application이 관리하는 리소스를 덮어쓰지 않고 sync를 실패시킨다.
+          - FailOnSharedResource=true
+        {{- end }}
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m

@@ -66,11 +66,12 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 ## Argo CD 구조 (app of apps / ApplicationSet)
 
 ```
-00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap AppProject + root-infra Application)
+00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap AppProject + root-infra, root-apps Application)
 01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의
 02-installs/          # 클러스터별 ApplicationSet chart와 설치 대상 클러스터 목록 (cilium, istio, olm)
 03-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
 02-components/        # 이전 경로의 사본. 전환 확인 후 삭제한다 (수정하려면 새 경로와 함께 고친다)
+04-services/          # 개발자 서비스(k8s-chart) 배포 구조와 서비스 등록 (04-services/README.md)
 ```
 
 ### 02-installs / 03-components 디렉터리 규칙
@@ -128,7 +129,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 - 주의: 라벨 변경은 트래픽에 영향을 준다. ambient 라벨은 해당 namespace의 Pod가 ztunnel을 타게/벗어나게 하므로 PR 리뷰를 엄격히 한다. Argo의 apply는 이전에 적용한 필드만 지우므로 **라벨 제거는 별도 확인 후 수행**한다(필드를 지워도 live에서 라벨이 안 지워질 수 있다).
 - PSA(`podSecurity`)는 `warn`/`audit`로 먼저 측정한 뒤 `enforce`를 권장한다. 현재 어떤 namespace에도 설정하지 않았다.
 
-Application/ApplicationSet/AppProject 이름은 hub의 `argo` namespace에서 repo 간에 공유된다. 이 repo의 root는 `root-infra`(k8s-chart의 root는 `root-apps`)이며, 새 리소스 이름이 다른 repo와 겹치지 않는지 확인한다.
+Application/ApplicationSet/AppProject 이름은 hub의 `argo` namespace에서 repo 간에 공유된다. root는 `root-infra`(인프라)와 `root-apps`(서비스) 두 개이며 모두 이 repo에 있다. 서비스용 이름은 `svc-`로 시작하므로 인프라 리소스 이름에는 이 접두사를 쓰지 않는다.
 
 ### olm 컴포넌트 (Operator Lifecycle Manager)
 
