@@ -17,6 +17,6 @@ jobs:
       - name: Render appset charts
         run: |
           set -euo pipefail
-          for f in 02-components/*/appset/*-values.yaml; do
+          for f in 02-installs/*/*-values.yaml; do
             helm template appset "$(dirname "$f")" -f "$f" --set cluster=ci > /dev/null
           done

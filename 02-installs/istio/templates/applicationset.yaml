@@ -1,0 +1,219 @@
+{{- /*
+wave 순서(ambient in-place 업그레이드 공식 순서): gateway-api CRD(1) -> base(2) -> istiod(3) -> cni(4) -> ztunnel(5) -> gateway/addons(6).
+'control plane must be upgraded before Istio CNI / ztunnel' 이므로 istiod/cni/ztunnel을 서로 다른 wave로 분리한다. chart 버전은 ../values.yaml의 versions.
+Istio chart repo: 기존 istio-release.storage.googleapis.com은 2026-12-16 종료되어 blob.istio.io로 이전했다.
+Helm이 채우는 값은 cluster, versions, requiredClusterValues다. 백틱으로 감싼 부분은 Helm이 아니라 ApplicationSet controller가 해석한다.
+*/ -}}
+{{- $cluster := required "cluster is required (set by 01-application-sets/istio.yaml)" .Values.cluster -}}
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: istio-{{ $cluster }}-appset
+  namespace: argo
+  labels:
+    helm-chart-infra/component: istio
+    helm-chart-infra/cluster: {{ $cluster | quote }}
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  strategy:
+    type: RollingSync
+    rollingSync:
+      steps:
+        - matchExpressions:
+            - key: helm-chart-infra/wave
+              operator: In
+              values: ["1"]
+        - matchExpressions:
+            - key: helm-chart-infra/wave
+              operator: In
+              values: ["2"]
+        - matchExpressions:
+            - key: helm-chart-infra/wave
+              operator: In
+              values: ["3"]
+        - matchExpressions:
+            - key: helm-chart-infra/wave
+              operator: In
+              values: ["4"]
+        - matchExpressions:
+            - key: helm-chart-infra/wave
+              operator: In
+              values: ["5"]
+        - matchExpressions:
+            - key: helm-chart-infra/wave
+              operator: In
+              values: ["6"]
+  generators:
+    - list:
+        elements:
+          - release:
+              name: gateway-api
+              wave: "1"
+              type: git
+              repoURL: https://github.com/kubernetes-sigs/gateway-api.git
+              chart: ""
+              path: config/crd/experimental
+              version: {{ required "versions.gateway-api is required" (index .Values.versions "gateway-api") | quote }}
+              releaseName: ""
+              namespace: ""
+              serverSideApply: true
+              ignoreWebhook: false
+              clusterValues: {{ printf "%s-values.yaml" $cluster | quote }}
+              requireClusterValues: {{ has "gateway-api" .Values.requiredClusterValues }}
+          - release:
+              name: istio-base
+              wave: "2"
+              type: helm
+              repoURL: https://blob.istio.io/istio-release/charts
+              chart: base
+              path: ""
+              version: {{ required "versions.istio-base is required" (index .Values.versions "istio-base") | quote }}
+              releaseName: istio-base
+              namespace: "istio-system"
+              serverSideApply: true
+              ignoreWebhook: true
+              clusterValues: {{ printf "%s-values.yaml" $cluster | quote }}
+              requireClusterValues: {{ has "istio-base" .Values.requiredClusterValues }}
+          - release:
+              name: istiod
+              wave: "3"
+              type: helm
+              repoURL: https://blob.istio.io/istio-release/charts
+              chart: istiod
+              path: ""
+              version: {{ required "versions.istiod is required" (index .Values.versions "istiod") | quote }}
+              releaseName: istiod
+              namespace: "istio-system"
+              serverSideApply: false
+              ignoreWebhook: true
+              clusterValues: {{ printf "%s-values.yaml" $cluster | quote }}
+              requireClusterValues: {{ has "istiod" .Values.requiredClusterValues }}
+          - release:
+              name: cni
+              wave: "4"
+              type: helm
+              repoURL: https://blob.istio.io/istio-release/charts
+              chart: cni
+              path: ""
+              version: {{ required "versions.cni is required" (index .Values.versions "cni") | quote }}
+              releaseName: istio-cni
+              namespace: "istio-system"
+              serverSideApply: false
+              ignoreWebhook: false
+              clusterValues: {{ printf "%s-values.yaml" $cluster | quote }}
+              requireClusterValues: {{ has "cni" .Values.requiredClusterValues }}
+          - release:
+              name: ztunnel
+              wave: "5"
+              type: helm
+              repoURL: https://blob.istio.io/istio-release/charts
+              chart: ztunnel
+              path: ""
+              version: {{ required "versions.ztunnel is required" (index .Values.versions "ztunnel") | quote }}
+              releaseName: ztunnel
+              namespace: "istio-system"
+              serverSideApply: false
+              ignoreWebhook: false
+              clusterValues: {{ printf "%s-values.yaml" $cluster | quote }}
+              requireClusterValues: {{ has "ztunnel" .Values.requiredClusterValues }}
+          - release:
+              name: istio-gateway
+              wave: "6"
+              type: local
+              repoURL: ""
+              chart: ""
+              path: ""
+              version: ""
+              releaseName: external-istio-gateway
+              namespace: "istio-gateway"
+              serverSideApply: false
+              ignoreWebhook: false
+              clusterValues: {{ printf "%s-values.yaml" $cluster | quote }}
+              requireClusterValues: {{ has "istio-gateway" .Values.requiredClusterValues }}
+          - release:
+              name: istio-addons
+              wave: "6"
+              type: local
+              repoURL: ""
+              chart: ""
+              path: ""
+              version: ""
+              releaseName: istio-addons
+              namespace: "istio-system"
+              serverSideApply: false
+              ignoreWebhook: false
+              clusterValues: {{ printf "%s-values.yaml" $cluster | quote }}
+              requireClusterValues: {{ has "istio-addons" .Values.requiredClusterValues }}
+  template:
+    metadata:
+      name: '{{`{{.release.name}}`}}-{{ $cluster }}'
+      labels:
+        helm-chart-infra/component: istio
+        helm-chart-infra/wave: '{{`{{.release.wave}}`}}'
+        helm-chart-infra/cluster: {{ $cluster | quote }}
+    spec:
+      project: infra
+      destination:
+        name: {{ $cluster | quote }}
+        namespace: '{{`{{.release.namespace}}`}}'
+      # RollingSync는 생성된 Application의 auto-sync를 강제로 끄므로 syncPolicy.automated를 두지 않는다.
+      syncPolicy:
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
+  templatePatch: |
+    {{`spec:
+      {{- if eq .release.type "helm" }}
+      sources:
+        - repoURL: '{{.release.repoURL}}'
+          chart: '{{.release.chart}}'
+          targetRevision: '{{.release.version}}'
+          helm:
+            releaseName: '{{.release.releaseName}}'
+            ignoreMissingValueFiles: {{ not .release.requireClusterValues }}
+            valueFiles:
+              - $values/03-components/istio/{{.release.name}}/values.yaml
+              - $values/03-components/istio/{{.release.name}}/{{.release.clusterValues}}
+        - repoURL: https://github.com/lomeone/helm-chart-infra.git
+          targetRevision: main
+          ref: values
+      {{- else if eq .release.type "local" }}
+      source:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        targetRevision: main
+        path: 03-components/istio/{{.release.name}}
+        helm:
+          releaseName: '{{.release.releaseName}}'
+          ignoreMissingValueFiles: {{ not .release.requireClusterValues }}
+          valueFiles:
+            - '{{.release.clusterValues}}'
+      {{- else if eq .release.type "git" }}
+      source:
+        repoURL: '{{.release.repoURL}}'
+        targetRevision: '{{.release.version}}'
+        path: '{{.release.path}}'
+      {{- end }}
+      {{- if or .release.serverSideApply .release.ignoreWebhook }}
+      syncPolicy:
+        syncOptions:
+          {{- if .release.serverSideApply }}
+          - ServerSideApply=true
+          {{- end }}
+          {{- if .release.ignoreWebhook }}
+          - RespectIgnoreDifferences=true
+          {{- end }}
+      {{- end }}
+      {{- if .release.ignoreWebhook }}
+      ignoreDifferences:
+        - group: admissionregistration.k8s.io
+          kind: ValidatingWebhookConfiguration
+          jqPathExpressions:
+            - '.webhooks[]?.clientConfig.caBundle'
+            - '.webhooks[]?.failurePolicy'
+      {{- end }}`}}

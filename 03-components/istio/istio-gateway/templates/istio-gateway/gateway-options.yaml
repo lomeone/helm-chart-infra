@@ -1,0 +1,41 @@
+{{- if or .Values.resources .Values.topologySpreadConstraints }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $.Values.gatewayName }}-options
+  namespace: istio-gateway
+data:
+  # istio가 생성한 Deployment 위에 strategic merge patch로 적용된다
+  deployment: |
+    spec:
+      template:
+        spec:
+          {{- with .Values.resources }}
+          containers:
+            - name: istio-proxy
+              resources:
+                {{- with .requests }}
+                requests:
+                  {{- toYaml . | nindent 18 }}
+                {{- end }}
+                limits:
+                  {{- if not (and .limits .limits.cpu) }}
+                  # istio 기본 CPU limit 제거
+                  cpu: null
+                  {{- end }}
+                  {{- with .limits }}
+                  {{- toYaml . | nindent 18 }}
+                  {{- end }}
+          {{- end }}
+          {{- with .Values.topologySpreadConstraints }}
+          # 노드 분산. labelSelector를 비우면 이 Gateway 파드 라벨로 채운다
+          topologySpreadConstraints:
+            {{- range . }}
+            {{- $c := deepCopy . }}
+            {{- if not $c.labelSelector }}
+            {{- $_ := set $c "labelSelector" (dict "matchLabels" (dict "gateway.networking.k8s.io/gateway-name" $.Values.gatewayName)) }}
+            {{- end }}
+            - {{ toYaml $c | indent 14 | trim }}
+            {{- end }}
+          {{- end }}
+{{- end }}

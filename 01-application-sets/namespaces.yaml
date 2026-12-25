@@ -1,5 +1,5 @@
 # Namespace 관리 (이 repo에서만 만든다). 릴리스 1개: namespaces(local chart).
-# namespace 목록은 02-components/namespaces/namespaces/<cluster>-values.yaml 의 namespaces 에 정의한다.
+# namespace 목록은 03-components/namespaces/namespaces/<cluster>-values.yaml 의 namespaces 에 정의한다.
 # Namespace는 cluster-scoped이므로 destination namespace는 의미 없는 값(default)이다.
 # 예약 파라미터: release(list 항목), global(values 파일의 global 키). template은 이 둘 외 values 키를 참조하지 않는다.
 # RollingSync 선행조건: values의 progressive sync 활성화(#139) 반영 + applicationset-controller 재시작.
@@ -45,7 +45,7 @@ spec:
               revision: main
               pathParamPrefix: src
               files:
-                - path: '02-components/namespaces/{{.release.name}}/*-values.yaml'
+                - path: '03-components/namespaces/{{.release.name}}/*-values.yaml'
   template:
     metadata:
       name: '{{.release.name}}-{{.global.cluster}}'
@@ -77,8 +77,8 @@ spec:
             releaseName: '{{.release.releaseName}}'
             ignoreMissingValueFiles: true
             valueFiles:
-              - $values/02-components/namespaces/{{.release.name}}/values.yaml
-              - $values/02-components/namespaces/{{.release.name}}/{{.src.path.filename}}
+              - $values/03-components/namespaces/{{.release.name}}/values.yaml
+              - $values/03-components/namespaces/{{.release.name}}/{{.src.path.filename}}
         - repoURL: https://github.com/lomeone/helm-chart-infra.git
           targetRevision: main
           ref: values
@@ -86,7 +86,7 @@ spec:
       source:
         repoURL: https://github.com/lomeone/helm-chart-infra.git
         targetRevision: main
-        path: 02-components/namespaces/{{.release.name}}
+        path: 03-components/namespaces/{{.release.name}}
         helm:
           releaseName: '{{.release.releaseName}}'
           valueFiles:
