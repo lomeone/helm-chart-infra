@@ -1,0 +1,22 @@
+name: validate-appset-values
+# paths 필터를 두지 않는다: required check로 지정해도 다른 PR이 대기 상태로 막히지 않게 한다.
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  validate-appset-values:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Ruby, Helm은 ubuntu-24.04 runner에 들어 있는 것을 쓴다(ruby는 표준 라이브러리만 사용).
+      - run: ruby scripts/validate-appset-values.rb
+      - name: Render appset charts
+        run: |
+          set -euo pipefail
+          for f in 02-components/*/appset/*-values.yaml; do
+            helm template appset "$(dirname "$f")" -f "$f" --set cluster=ci > /dev/null
+          done
