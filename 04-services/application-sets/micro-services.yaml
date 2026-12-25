@@ -17,7 +17,7 @@ spec:
         repoURL: https://github.com/lomeone/helm-chart-infra.git
         revision: main
         files:
-          - path: '03-services/services/*.yaml'
+          - path: '04-services/services/*.yaml'
   template:
     metadata:
       name: 'svc-{{trimSuffix ".yaml" .path.filename}}-appset'
@@ -29,7 +29,7 @@ spec:
       source:
         repoURL: https://github.com/lomeone/helm-chart-infra.git
         targetRevision: main
-        path: 03-services/service-appset
+        path: 04-services/service-appset
         helm:
           valueFiles:
             - '../services/{{.path.filename}}'

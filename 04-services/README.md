@@ -1,4 +1,4 @@
-# 03-services
+# 04-services
 
 개발자 서비스([k8s-chart](https://github.com/lomeone/k8s-chart))를 배포하는 Argo CD 구조. 클러스터 관리자가 관리한다.
 개발자는 k8s-chart에 chart와 values만 쓰고, **어디에 무엇을 배포할 수 있는지는 이 repo가 정한다.**
@@ -19,7 +19,7 @@ PR 하나로 다음을 함께 바꾼다.
 
 1. namespace가 없으면 `02-components/namespaces/namespaces/<cluster>-values.yaml`에 추가
 2. `02-components/appprojects/apps.yaml`의 `destinations`에 클러스터/namespace 추가
-3. `03-services/services/<service>.yaml` 추가. 파일 이름이 서비스 이름이고 k8s-chart의 `services/<service>/`와 같아야 한다.
+3. `04-services/services/<service>.yaml` 추가. 파일 이름이 서비스 이름이고 k8s-chart의 `services/<service>/`와 같아야 한다.
 
 ```yaml
 namespace: lomeone
@@ -27,7 +27,7 @@ clusters: [lomeone]
 ```
 
 선택 값(`autoSync`, `rollingSync`, `adoptExisting`)은 `service-appset/values.yaml`에 설명이 있다. 그 외 키는 렌더링이 실패한다.
-로컬 확인: `helm template x 03-services/service-appset --set service=<service> -f 03-services/services/<service>.yaml`
+로컬 확인: `helm template x 04-services/service-appset --set service=<service> -f 04-services/services/<service>.yaml`
 
 ## 권한 경계
 
