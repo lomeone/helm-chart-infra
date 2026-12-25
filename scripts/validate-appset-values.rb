@@ -1,11 +1,11 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# appset 구조 컴포넌트(02-components/<component>/appset/Chart.yaml 이 있는 것)의 values 파일 검사. 의존성: ruby(표준 라이브러리)
-#   appset/*-values.yaml         클러스터 목록(global.cluster)과 클러스터별 chart 버전(versions). 파일 이름은 자유다.
-#   <release>/<cluster>-values.yaml  선택. 파일 이름이 클러스터 이름이 아니면 읽히지 않고 기본값으로 설치되므로 여기서 막는다.
-# appset이 없는 컴포넌트는 규칙이 달라 검사하지 않는다.
-# 클러스터가 Argo CD에 등록되어 있는지는 알 수 없으므로 appset의 global.cluster 오타는 찾지 못한다.
+# 클러스터별 ApplicationSet 구조 컴포넌트(02-installs/<component>/Chart.yaml 이 있는 것)의 values 파일 검사. 의존성: ruby(표준 라이브러리)
+#   02-installs/<component>/*-values.yaml  클러스터 목록(global.cluster)과 클러스터별 chart 버전(versions). 파일 이름은 자유다.
+#   03-components/<component>/<release>/<cluster>-values.yaml  선택. 파일 이름이 클러스터 이름이 아니면 읽히지 않고 기본값으로 설치되므로 여기서 막는다.
+# 02-installs에 없는 컴포넌트는 규칙이 달라 검사하지 않는다.
+# 클러스터가 Argo CD에 등록되어 있는지는 알 수 없으므로 02-installs의 global.cluster 오타는 찾지 못한다.
 # 사용법: ruby scripts/validate-appset-values.rb [repo 경로]
 require 'date'
 require 'yaml'
@@ -30,7 +30,7 @@ rescue StandardError, Psych::SyntaxError => e
   nil
 end
 
-# appset/*-values.yaml을 검사하고 클러스터 이름 목록을 돌려준다.
+# 02-installs/<component>/*-values.yaml을 검사하고 클러스터 이름 목록을 돌려준다.
 def cluster_list(appset_dir, default_versions)
   clusters = Hash.new { |h, k| h[k] = [] }
   files = Dir.glob("#{appset_dir}/*-values.yaml").sort
@@ -95,31 +95,44 @@ def check_release_dir(dir, clusters)
     end
     global = load_mapping(file)&.fetch('global', nil)
     if global.is_a?(Hash) && global.key?('cluster')
-      @errors << "#{file}: remove global.cluster (the cluster comes from appset/ and the file name)"
+      @errors << "#{file}: remove global.cluster (the cluster comes from 02-installs/ and the file name)"
     end
     if global.is_a?(Hash) && global.key?('version')
-      @errors << "#{file}: global.version is not used, set versions.<release> in appset/"
+      @errors << "#{file}: global.version is not used, set versions.<release> in 02-installs/"
     end
   end
 end
 
-appsets = Dir.glob('02-components/*/appset/Chart.yaml').sort.map { |f| File.dirname(f) }
-@errors << '02-components/*/appset: no appset chart found' if appsets.empty?
+appsets = Dir.glob('02-installs/*/Chart.yaml').sort.map { |f| File.dirname(f) }
+@errors << '02-installs/*: no appset chart found' if appsets.empty?
 
 summary = appsets.map do |appset_dir|
-  component_dir = File.dirname(appset_dir)
+  component_dir = "03-components/#{File.basename(appset_dir)}"
   defaults = load_mapping("#{appset_dir}/values.yaml") || {}
   clusters = cluster_list(appset_dir, defaults['versions'] || {})
 
-  (Dir.glob("#{component_dir}/*/") - ["#{appset_dir}/"]).sort.each { |d| check_release_dir(d.chomp('/'), clusters) }
+  Dir.glob("#{component_dir}/*/").sort.each { |d| check_release_dir(d.chomp('/'), clusters) }
 
-  # 클러스터별 파일이 없으면 설치하면 안 되는 릴리스 (appset/values.yaml의 requiredClusterValues)
+  # 클러스터별 파일이 없으면 설치하면 안 되는 릴리스 (02-installs/<component>/values.yaml의 requiredClusterValues)
   Array(defaults['requiredClusterValues']).product(clusters).each do |release, cluster|
     file = "#{component_dir}/#{release}/#{cluster}-values.yaml"
     @errors << "#{file}: required for this release, but missing" unless File.file?(file)
   end
 
   "#{File.basename(component_dir)}: #{clusters.join(', ')}"
+end
+
+# 전환 기간(02-components를 지우기 전)에만 필요한 검사: 옛 경로의 spec이 아직 읽을 수 있으므로
+# 옛 파일과 새 파일은 경로 문자열을 빼고 같아야 한다. 02-components를 지우는 PR에서 함께 지운다.
+Dir.glob('02-components/**/*', File::FNM_DOTMATCH).select { |f| File.file?(f) }.sort.each do |old|
+  component, rest = old.delete_prefix('02-components/').split('/', 2)
+  new = if rest&.start_with?('appset/')
+          "02-installs/#{component}/#{rest.delete_prefix('appset/')}"
+        else
+          old.sub('02-components/', '03-components/')
+        end
+  expected = File.binread(old).gsub(%r{02-components/(cilium|istio|olm)/appset}, '02-installs/\\1').gsub('02-components', '03-components')
+  @errors << "#{old}: #{new} is missing or differs (edit both until 02-components is removed)" unless File.file?(new) && File.binread(new) == expected
 end
 
 if @errors.empty?
