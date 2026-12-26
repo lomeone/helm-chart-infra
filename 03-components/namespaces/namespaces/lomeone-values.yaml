@@ -25,6 +25,3 @@ namespaces:
   kube-state-metrics: {}
   arc-runners: {}
   arc-system: {}
-  # Bottlerocket 카나리 검증용 (karpenter chart의 bottlerocket.canary). 검증이 끝나면 제거한다.
-  bottlerocket-canary:
-    mesh: ambient
