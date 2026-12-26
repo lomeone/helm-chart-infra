@@ -58,8 +58,8 @@ node:
     cilium:
       enabled: true
     istio:
-      # 카나리에서 untaint 동작을 확인한 뒤 true 로 바꾼다. 바꾸고 sync 하면 drift 로 default 노드가 교체된다
-      enabled: false
+      # startupTaint cni.istio.io/not-ready. istiod(taint.enabled)가 istio-cni와 ztunnel 준비 후 제거한다
+      enabled: true
     requirements:
       - key: karpenter.k8s.aws/instance-family
         operator: In
@@ -87,65 +87,26 @@ node:
       memory: 80Gi
   nodeClass:
     name: default
-    amiFamily: AL2023
+    amiFamily: Bottlerocket
     amiSelectorTerms:
-      - alias: al2023@latest
+      - alias: bottlerocket@v1.72.0
+    # Bottlerocket 은 EBS 가 2개다. Karpenter 1.15.1 기본값과 같은 크기를 명시한다
+    blockDeviceMappings:
+      # OS: 읽기 전용 루트와 설정 파티션. AMI snapshot(2Gi)보다 작을 수 없다
+      - deviceName: /dev/xvda
+        ebs:
+          volumeSize: 6Gi
+          volumeType: gp3
+          encrypted: true
+          deleteOnTermination: true
+      # 데이터: 컨테이너 이미지, 로그, ephemeral storage. AMI snapshot 20Gi가 하한
+      - deviceName: /dev/xvdb
+        ebs:
+          volumeSize: 20Gi
+          volumeType: gp3
+          encrypted: true
+          deleteOnTermination: true
     kubelet:
       # VPC CNI prefix mode + 커스텀 네트워킹(primary ENI는 Pod에 사용 안 함) 기준 인스턴스 타입별 계산
       # podsPerCore는 넣지 않음: vCPU 기준 상한은 이 식에 포함
       maxPods: "min(110, min(vcpus * 20, ((default_enis - 1) * (ips_per_eni - 1)) * 16 + 2))"
-
-# Bottlerocket 전환 검증. EC2NodeClass `bottlerocket`과 시험용 NodePool `bottlerocket-canary`를 만든다.
-# default NodePool/EC2NodeClass(위 node.*)에는 영향이 없다. kubelet 설정은 node.nodeClass.kubelet 을 같이 쓴다.
-bottlerocket:
-  nodeClass:
-    name: bottlerocket
-    amiAlias: bottlerocket@v1.72.0
-    # Bottlerocket 은 EBS 가 2개다. 지정하지 않을 때의 Karpenter 1.15.1 기본값과 같은 크기를 명시한다
-    volumeSize:
-      # /dev/xvda: OS. 읽기 전용 루트와 설정 파티션. AMI snapshot(2Gi)보다 작을 수 없다
-      os: 6Gi
-      # /dev/xvdb: 데이터. 컨테이너 이미지, 로그, ephemeral storage. AL2023 루트와 같은 크기(AMI snapshot 20Gi가 하한)
-      data: 20Gi
-  canary:
-    # false 로 바꾸고 `argocd app sync karpenter --prune` 하면 NodePool과 시험 워크로드(PVC와 EBS 볼륨 포함)가 지워진다
-    enabled: true
-    name: bottlerocket-canary
-    taint:
-      key: os
-      value: bottlerocket
-      effect: NoSchedule
-    istio:
-      # startupTaint cni.istio.io/not-ready. default(node.nodePool.istio)보다 먼저 카나리에서 확인한다
-      enabled: true
-    requirements:
-      - key: karpenter.k8s.aws/instance-family
-        operator: In
-        values: [ "t4g" ]
-      - key: karpenter.k8s.aws/instance-cpu
-        operator: In
-        values: [ "2", "4" ]
-      - key: karpenter.k8s.aws/instance-memory
-        operator: In
-        values: [ "4096", "8192", "16384" ]
-      - key: karpenter.sh/capacity-type
-        operator: In
-        values: [ "spot" ]
-      - key: topology.kubernetes.io/zone
-        operator: In
-        values: [ "ap-northeast-2a" ]
-      - key: kubernetes.io/arch
-        operator: In
-        values: [ "arm64" ]
-    limits:
-      cpu: 4
-      memory: 16Gi
-    testWorkload:
-      # namespace는 03-components/namespaces 가 만든다 (mesh: ambient)
-      namespace: bottlerocket-canary
-      image: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/ecr-public/docker/library/redis:8.2.3-alpine
-      # canary 에만 붙는 EBS 검증용 PVC
-      volume:
-        # reclaimPolicy Delete, WaitForFirstConsumer 인 기존 StorageClass
-        storageClassName: gp3
-        size: 1Gi
