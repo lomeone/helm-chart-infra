@@ -96,6 +96,11 @@ resources:
   limits:
     memory: 512Mi
 
+# apply-sysctl-overwrites init container 비활성화. Bottlerocket 은 /etc/sysctl.d 에 쓸 수 없다
+# (permission denied, https://github.com/cilium/cilium/issues/22973)
+sysctlfix:
+  enabled: false
+
 # Hubble (가시성/관측 도구) 설정
 hubble:
   enabled: true
