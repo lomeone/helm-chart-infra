@@ -1,0 +1,73 @@
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: {{ .Values.bottlerocket.nodeClass.name }}
+spec:
+  amiFamily: Bottlerocket
+  amiSelectorTerms:
+    - alias: {{ .Values.bottlerocket.nodeClass.amiAlias }}
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: {{ .Values.eksCluster.name }}
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: {{ .Values.eksCluster.name }}
+  role: "KarpenterNodeRole-{{ .Values.eksCluster.name }}"
+  blockDeviceMappings:
+    # OS 볼륨
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: {{ .Values.bottlerocket.nodeClass.volumeSize.os }}
+        volumeType: gp3
+        encrypted: true
+        deleteOnTermination: true
+    # 데이터 볼륨 (kubelet, containerd)
+    - deviceName: /dev/xvdb
+      ebs:
+        volumeSize: {{ .Values.bottlerocket.nodeClass.volumeSize.data }}
+        volumeType: gp3
+        encrypted: true
+        deleteOnTermination: true
+  {{- with .Values.node.nodeClass.kubelet }}
+  kubelet:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- with .Values.bottlerocket }}
+{{- if .canary.enabled }}
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: {{ .canary.name }}
+spec:
+  template:
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: {{ .nodeClass.name }}
+      expireAfter: 720h
+      terminationGracePeriod: 10m
+      requirements:
+        {{- toYaml .canary.requirements | nindent 8 }}
+      taints:
+        {{- toYaml (list .canary.taint) | nindent 8 }}
+      startupTaints:
+        - key: node.cilium.io/agent-not-ready
+          value: "true"
+          effect: NoExecute
+        {{- if .canary.istio.enabled }}
+        # istio-cni와 ztunnel이 준비되면 istiod(taint.enabled)가 제거한다
+        - key: cni.istio.io/not-ready
+          value: "true"
+          effect: NoSchedule
+        {{- end }}
+  disruption:
+    # 검증 중에는 노드가 교체되지 않도록 비었을 때만 정리한다
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 10m
+  limits:
+    cpu: {{ .canary.limits.cpu }}
+    memory: {{ .canary.limits.memory }}
+{{- end }}
+{{- end }}
