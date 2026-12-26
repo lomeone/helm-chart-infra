@@ -55,7 +55,7 @@ helm upgrade --install external-dns ./external-dns -f ./external-dns/overwrite-v
 
 ### argo cd
 
-Argo CD는 `03-components/argo/argo-cd` chart(argo-cd, argo-rollouts를 dependency로 묶은 umbrella chart)이고, 설치된 뒤에는 `root-infra` 아래의 Application `argocd`(`01-application-sets/argocd.yaml`)가 관리한다.
+Argo CD는 `03-components/argo/argo-cd` chart(argo-cd chart를 dependency로 쓰는 chart)이고, 설치된 뒤에는 `root-infra` 아래의 Application `argocd`(`01-application-sets/argocd.yaml`)가 관리한다.
 
 - sync는 **수동**이다. `03-components/argo/argo-cd`를 바꾼 PR을 머지한 뒤 diff를 확인하고 sync한다.
 
@@ -72,11 +72,19 @@ argocd app sync argocd
 kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycloak.clientSecret": "<REPLACE_WITH_CLIENT_SECRET>" }}'
 ```
 
+### argo rollouts
+
+Argo Rollouts는 `03-components/argo/argo-rollouts` chart이고 Application `argo-rollouts`(`01-application-sets/argo-rollouts.yaml`)가 관리한다. namespace는 `argo`이다.
+
+- sync는 **수동**이다(`argocd app diff argo-rollouts` 확인 후 `argocd app sync argo-rollouts`).
+- Helm release 이름은 `argocd`로 고정한다. Deployment selector에 들어가 있어 바꿀 수 없다.
+- CRD는 `helm.sh/resource-policy: keep`이고 Argo CD가 tracking하지 않는다. 버전을 올리면 sync 때 함께 갱신된다.
+
 ## Argo CD 구조 (app of apps / ApplicationSet)
 
 ```
 00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap-project.yaml, root-infra.yaml)
-01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의. argocd.yaml만 Application이다
+01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의. argocd.yaml, argo-rollouts.yaml은 Application이다
 02-installs/          # 클러스터별 ApplicationSet chart와 설치 대상 클러스터 목록 (cilium, istio, olm)
 03-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
 ```
@@ -121,7 +129,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 
 - 예약 파라미터는 `release`(ApplicationSet의 릴리스 항목)와 `global`(values 파일의 `global` 키)뿐이다. `global.cluster`는 필수, `global.version`은 클러스터별 chart 버전 override(선택)이다.
 - `appprojects`는 hub 클러스터 전용이라 `<cluster>-values.yaml` 규칙의 예외이다.
-- `argo/argo-cd`도 예외이다. ApplicationSet 없이 Application `argocd`가 직접 보며 `values.yaml`만 읽는다(`<cluster>-values.yaml`을 추가해도 읽히지 않는다).
+- `argo/argo-cd`, `argo/argo-rollouts`도 예외이다. ApplicationSet 없이 Application `argocd`, `argo-rollouts`가 직접 보며 `values.yaml`만 읽는다(`<cluster>-values.yaml`을 추가해도 읽히지 않는다).
 
 ### `-addons` 릴리스
 
