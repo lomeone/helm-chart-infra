@@ -1,12 +1,12 @@
-# Argo CD(Application `argocd`)와 Argo Rollouts(Application `argo-rollouts`)를 만드는 ApplicationSet. hub 클러스터 전용이라
-# appprojects처럼 list generator를 쓰며 `<release>/<cluster>-values.yaml` 규칙의 예외이다. 항목마다 다른 source는 templatePatch로 넣는다.
+# Argo 진입점 ApplicationSet. generator마다 template이 다르다.
+#   1) list: hub의 Argo CD 자체(Application `argocd`). hub 전용이라 클러스터 파일을 쓰지 않고 argo-cd/values.yaml만 읽는다.
+#   2) git files: 02-installs/argo/*-values.yaml(클러스터당 파일 하나)마다 Application `argo-<cluster>-appset`을 만들고,
+#      그 Application이 02-installs/argo chart로 ApplicationSet(같은 이름)을 배포한다. 설치 항목은 파일의 releases가 고른다.
+# spec.template은 project(git generator가 읽는다) 외에는 값을 넣지 않는다. generator template의 빈 필드를 여기 값이 채우므로
+# (예: 여기의 destination.name이 2)의 destination.server와 섞인다) 공통 값도 각 generator template에 쓴다.
 # - Application 이름 `argocd`는 바꾸면 안 된다: Helm release name이고 리소스 tracking id의 접두사다.
-# - argo-rollouts의 releaseName은 반드시 `argocd`여야 한다: Deployment selector의 app.kubernetes.io/instance 라벨이
-#   release 이름이고 selector는 바꿀 수 없다. chart 버전은 targetRevision이다.
-# - sync는 수동이다. chart 버전이나 values를 바꾼 커밋은 머지 후 Application을 직접 sync해야 반영된다.
-#   RollingSync를 쓰지 않는다. Application을 UI/CLI로 고쳐도 ApplicationSet이 되돌린다.
+# - `argocd`의 sync는 수동이다. RollingSync를 쓰지 않는다. Application을 UI/CLI로 고쳐도 ApplicationSet이 되돌린다.
 # - 삭제 주의: argocd app delete와 API 삭제는 cascade가 기본이다. 반드시 --cascade=false(UI는 Non-cascading)를 쓴다.
-#   elements에서 항목을 빼면 Application만 지워지고 클러스터 리소스는 남는다.
 #   이 ApplicationSet을 지워야 하면 kubectl delete applicationset -n argo argo --cascade=orphan을 쓴다.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
@@ -14,7 +14,7 @@ metadata:
   name: argo
   namespace: argo
   annotations:
-    # project infra를 만드는 appprojects(wave 0) 다음에 적용한다.
+    # project infra, bootstrap을 쓰므로 appprojects(wave 0) 다음에 적용한다.
     argocd.argoproj.io/sync-wave: "1"
     # root-infra가 이 ApplicationSet을 지우면 Application도 함께 지워지므로 prune/cascade에서 제외한다.
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
@@ -27,37 +27,65 @@ spec:
     - list:
         elements:
           - name: argocd
-            spec:
-              source:
-                repoURL: https://github.com/lomeone/helm-chart-infra.git
-                targetRevision: main
-                path: 03-components/argo/argo-cd
-          - name: argo-rollouts
-            spec:
-              sources:
-                - repoURL: https://argoproj.github.io/argo-helm
-                  chart: argo-rollouts
-                  targetRevision: 2.40.9
-                  helm:
-                    releaseName: argocd
-                    valueFiles:
-                      - $values/03-components/argo/argo-rollouts/values.yaml
-                - repoURL: https://github.com/lomeone/helm-chart-infra.git
-                  targetRevision: main
-                  ref: values
+        template:
+          metadata:
+            name: '{{.name}}'
+          spec:
+            project: infra
+            destination:
+              name: lomeone
+              namespace: argo
+            source:
+              repoURL: https://github.com/lomeone/helm-chart-infra.git
+              targetRevision: main
+              path: 03-components/argo/argo-cd
+            syncPolicy:
+              automated:
+                enabled: false
+                prune: false
+                selfHeal: false
+    - git:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        revision: main
+        files:
+          - path: '02-installs/argo/*-values.yaml'
+        template:
+          metadata:
+            name: 'argo-{{.global.cluster}}-appset'
+            labels:
+              helm-chart-infra/component: argo
+              helm-chart-infra/cluster: '{{.global.cluster}}'
+          spec:
+            # ApplicationSet만 argo namespace에 만들 수 있으면 되므로 infra가 아니라 bootstrap을 쓴다.
+            project: bootstrap
+            destination:
+              server: https://kubernetes.default.svc
+              namespace: argo
+            source:
+              repoURL: https://github.com/lomeone/helm-chart-infra.git
+              targetRevision: main
+              path: 02-installs/argo
+              helm:
+                valueFiles:
+                  - '{{.path.filename}}'
+                parameters:
+                  - name: cluster
+                    value: '{{.global.cluster}}'
+                    forceString: true
+            # 배포 대상은 ApplicationSet 하나다. 컴포넌트 Application의 sync는 수동이다.
+            syncPolicy:
+              automated:
+                prune: true
+                selfHeal: true
+              retry:
+                limit: 5
+                backoff:
+                  duration: 10s
+                  factor: 2
+                  maxDuration: 3m
   template:
-    metadata:
-      name: '{{ .name }}'
+    metadata: {}
     spec:
-      project: infra
-      destination:
-        name: lomeone
-        namespace: argo
-      syncPolicy:
-        automated:
-          enabled: false
-          prune: false
-          selfHeal: false
-  templatePatch: |
-    spec:
-      {{- toYaml .spec | nindent 2 }}
+      # git generator는 generator template이 아니라 이 값으로 AppProject를 조회한다. 비우면 생성 전체가 실패한다.
+      project: bootstrap
+      destination: {}

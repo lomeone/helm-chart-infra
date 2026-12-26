@@ -3,6 +3,7 @@
 
 # 클러스터별 ApplicationSet 구조 컴포넌트(02-installs/<component>/Chart.yaml 이 있는 것)의 values 파일 검사. 의존성: ruby(표준 라이브러리)
 #   02-installs/<component>/*-values.yaml  클러스터 목록(global.cluster)과 클러스터별 chart 버전(versions). 파일 이름은 자유다.
+#   releases  02-installs/<component>/values.yaml에 releases 키가 있는 컴포넌트(argo)는 클러스터 파일마다 설치할 릴리스 목록을 적는다.
 #   03-components/<component>/<release>/<cluster>-values.yaml  선택. 파일 이름이 클러스터 이름이 아니면 읽히지 않고 기본값으로 설치되므로 여기서 막는다.
 # 02-installs에 없는 컴포넌트는 규칙이 달라 검사하지 않는다.
 # 클러스터가 Argo CD에 등록되어 있는지는 알 수 없으므로 02-installs의 global.cluster 오타는 찾지 못한다.
@@ -31,7 +32,10 @@ rescue StandardError, Psych::SyntaxError => e
 end
 
 # 02-installs/<component>/*-values.yaml을 검사하고 클러스터 이름 목록을 돌려준다.
-def cluster_list(appset_dir, default_versions)
+def cluster_list(appset_dir, component_dir, defaults)
+  default_versions = defaults['versions'] || {}
+  selectable = defaults.key?('releases')
+  allowed = selectable ? %w[global releases versions] : %w[global versions]
   clusters = Hash.new { |h, k| h[k] = [] }
   files = Dir.glob("#{appset_dir}/*-values.yaml").sort
   @errors << "#{appset_dir}: no *-values.yaml files (the cluster list is empty)" if files.empty?
@@ -40,7 +44,8 @@ def cluster_list(appset_dir, default_versions)
     values = load_mapping(file)
     next unless values
 
-    (values.keys - %w[global versions]).each { |k| @errors << "#{file}: unknown key #{k.inspect} (only global, versions)" }
+    (values.keys - allowed).each { |k| @errors << "#{file}: unknown key #{k.inspect} (only #{allowed.join(', ')})" }
+    check_releases(file, values['releases'], component_dir, default_versions) if selectable
 
     global = values['global']
     cluster = global.is_a?(Hash) ? global['cluster'] : nil
@@ -72,7 +77,23 @@ def cluster_list(appset_dir, default_versions)
   clusters.keys.sort
 end
 
-def check_release_dir(dir, clusters)
+# releases는 필수다. 빈 목록은 아무것도 설치하지 않는다는 뜻이다.
+def check_releases(file, releases, component_dir, default_versions)
+  unless releases.is_a?(Array)
+    @errors << "#{file}: releases is required and must be a list"
+    return
+  end
+  releases.each do |release|
+    if !default_versions.key?(release)
+      @errors << "#{file}: unknown release #{release.inspect} in releases (#{default_versions.keys.join(', ')})"
+    elsif !File.file?("#{component_dir}/#{release}/values.yaml")
+      @errors << "#{component_dir}/#{release}/values.yaml: required for releases, but missing"
+    end
+  end
+  @errors << "#{file}: releases has duplicates" if releases.uniq.size != releases.size
+end
+
+def check_release_dir(dir, clusters, hub_only)
   files = Dir.children(dir).select { |f| File.file?("#{dir}/#{f}") }.sort
   kustomize = files.include?('kustomization.yaml')
   unless kustomize || files.include?('values.yaml') || files.include?('Chart.yaml')
@@ -89,6 +110,10 @@ def check_release_dir(dir, clusters)
       next
     end
     cluster = name[/\A(.+)-values\.yaml\z/, 1]
+    if hub_only && name != 'values.yaml'
+      @errors << "#{file}: not used, this release is hub only and reads values.yaml"
+      next
+    end
     unless name == 'values.yaml' || clusters.include?(cluster)
       @errors << "#{file}: not used. Use values.yaml or <cluster>-values.yaml (clusters: #{clusters.join(', ')})"
       next
@@ -109,9 +134,13 @@ appsets = Dir.glob('02-installs/*/Chart.yaml').sort.map { |f| File.dirname(f) }
 summary = appsets.map do |appset_dir|
   component_dir = "03-components/#{File.basename(appset_dir)}"
   defaults = load_mapping("#{appset_dir}/values.yaml") || {}
-  clusters = cluster_list(appset_dir, defaults['versions'] || {})
+  clusters = cluster_list(appset_dir, component_dir, defaults)
+  hub_only = Array(defaults['hubOnlyReleases'])
 
-  Dir.glob("#{component_dir}/*/").sort.each { |d| check_release_dir(d.chomp('/'), clusters) }
+  Dir.glob("#{component_dir}/*/").sort.each do |d|
+    dir = d.chomp('/')
+    check_release_dir(dir, clusters, hub_only.include?(File.basename(dir)))
+  end
 
   # 클러스터별 파일이 없으면 설치하면 안 되는 릴리스 (02-installs/<component>/values.yaml의 requiredClusterValues)
   Array(defaults['requiredClusterValues']).product(clusters).each do |release, cluster|

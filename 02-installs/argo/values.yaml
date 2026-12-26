@@ -1,0 +1,14 @@
+# 클러스터 이름. 01-application-sets/argo.yaml이 이 디렉터리의 *-values.yaml마다 global.cluster를 주입한다 (여기에 쓰지 않는다).
+cluster: ""
+
+# 설치할 릴리스. 클러스터 파일(<name>-values.yaml)의 releases가 이 목록을 대체한다.
+releases: []
+
+# 기본 chart 버전. 클러스터별로 다르게 하려면 <name>-values.yaml의 versions.<release>에 적는다.
+# releases에 고를 수 있는 이름은 여기에 버전이 있고 templates/applicationset.yaml에 정의가 있는 것이다.
+versions:
+  argo-rollouts: "2.40.9"
+
+# hub 전용 릴리스. releases로 고르지 않고 01-application-sets/argo.yaml의 list generator가 만들며 values.yaml만 읽는다.
+hubOnlyReleases:
+  - argo-cd
