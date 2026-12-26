@@ -55,7 +55,7 @@ helm upgrade --install external-dns ./external-dns -f ./external-dns/overwrite-v
 
 ### argo cd
 
-Argo CD는 `03-components/argo/argo-cd` chart(argo-cd, argocd-image-updater, argo-rollouts를 dependency로 묶은 umbrella chart)이고, 설치된 뒤에는 `root-infra` 아래의 Application `argocd`(`01-application-sets/argocd.yaml`)가 관리한다.
+Argo CD는 `03-components/argo/argo-cd` chart(argo-cd, argo-rollouts를 dependency로 묶은 umbrella chart)이고, 설치된 뒤에는 `root-infra` 아래의 Application `argocd`(`01-application-sets/argocd.yaml`)가 관리한다.
 
 - sync는 **수동**이다. `03-components/argo/argo-cd`를 바꾼 PR을 머지한 뒤 diff를 확인하고 sync한다.
 
