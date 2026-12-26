@@ -74,7 +74,7 @@ kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycl
 
 ### argo rollouts
 
-Argo Rollouts는 `03-components/argo/argo-rollouts` chart이고 Application `argo-rollouts`(`01-application-sets/argo-rollouts.yaml`)가 관리한다. namespace는 `argo`이다.
+Argo Rollouts는 Application `argo-rollouts`(`01-application-sets/argo-rollouts.yaml`)가 원격 chart `argo-rollouts`(`https://argoproj.github.io/argo-helm`)를 직접 설치하고, values는 `03-components/argo/argo-rollouts/values.yaml`이다. chart 버전은 Application의 `targetRevision`이다. namespace는 `argo`이다.
 
 - sync는 **수동**이다(`argocd app diff argo-rollouts` 확인 후 `argocd app sync argo-rollouts`).
 - Helm release 이름은 `argocd`로 고정한다. Deployment selector에 들어가 있어 바꿀 수 없다.
@@ -129,7 +129,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 
 - 예약 파라미터는 `release`(ApplicationSet의 릴리스 항목)와 `global`(values 파일의 `global` 키)뿐이다. `global.cluster`는 필수, `global.version`은 클러스터별 chart 버전 override(선택)이다.
 - `appprojects`는 hub 클러스터 전용이라 `<cluster>-values.yaml` 규칙의 예외이다.
-- `argo/argo-cd`, `argo/argo-rollouts`도 예외이다. ApplicationSet 없이 Application `argocd`, `argo-rollouts`가 직접 보며 `values.yaml`만 읽는다(`<cluster>-values.yaml`을 추가해도 읽히지 않는다).
+- `argo/argo-cd`, `argo/argo-rollouts`도 예외이다. ApplicationSet 없이 Application `argocd`(로컬 chart), `argo-rollouts`(원격 chart)가 직접 보며 `values.yaml`만 읽는다(`<cluster>-values.yaml`을 추가해도 읽히지 않는다).
 
 ### `-addons` 릴리스
 

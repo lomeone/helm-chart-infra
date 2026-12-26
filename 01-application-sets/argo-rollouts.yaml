@@ -1,7 +1,8 @@
-# Argo Rollouts(03-components/argo/argo-rollouts chart)를 배포하는 Application. argocd.yaml처럼 ApplicationSet이 아니다.
+# Argo Rollouts(원격 chart argo-rollouts + 03-components/argo/argo-rollouts/values.yaml)를 배포하는 Application. argocd.yaml처럼 ApplicationSet이 아니다.
+# chart 버전은 아래 targetRevision이다.
 # 원래 Application `argocd`의 subchart였다. releaseName은 반드시 `argocd`여야 한다: Deployment selector의
 # app.kubernetes.io/instance 라벨이 release 이름이고 selector는 바꿀 수 없다.
-# sync는 수동이다. 03-components/argo/argo-rollouts를 바꾼 커밋은 머지 후 직접 sync해야 반영된다.
+# sync는 수동이다. 이 파일의 chart 버전이나 values를 바꾼 커밋은 머지 후 직접 sync해야 반영된다.
 # 삭제 주의: argocd app delete와 API 삭제는 cascade가 기본이다. 반드시 --cascade=false(UI는 Non-cascading)를 쓴다.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -17,12 +18,17 @@ spec:
   destination:
     name: lomeone
     namespace: argo
-  source:
-    repoURL: https://github.com/lomeone/helm-chart-infra.git
-    targetRevision: main
-    path: 03-components/argo/argo-rollouts
-    helm:
-      releaseName: argocd
+  sources:
+    - repoURL: https://argoproj.github.io/argo-helm
+      chart: argo-rollouts
+      targetRevision: 2.40.9
+      helm:
+        releaseName: argocd
+        valueFiles:
+          - $values/03-components/argo/argo-rollouts/values.yaml
+    - repoURL: https://github.com/lomeone/helm-chart-infra.git
+      targetRevision: main
+      ref: values
   syncPolicy:
     automated:
       enabled: false

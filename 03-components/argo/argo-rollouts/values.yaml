@@ -2,29 +2,28 @@
 global:
   addPrometheusAnnotations: true
 
-argo-rollouts:
-  fullnameOverride: argo-rollouts
-  controller:
-    image:
-      registry: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/quay-io
-    resources:
-      requests:
-        cpu: 10m
-        memory: 64Mi
-      limits:
-        memory: 64Mi
-    metrics:
-      enabled: true
-      serviceMonitor:
-        enabled: true
-
-  dashboard:
+fullnameOverride: argo-rollouts
+controller:
+  image:
+    registry: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/quay-io
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 64Mi
+  metrics:
     enabled: true
-    image:
-      registry: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/quay-io
-    resources:
-      requests:
-        cpu: 10m
-        memory: 32Mi
-      limits:
-        memory: 32Mi
+    serviceMonitor:
+      enabled: true
+
+dashboard:
+  enabled: true
+  image:
+    registry: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/quay-io
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 32Mi
