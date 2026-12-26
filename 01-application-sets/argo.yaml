@@ -1,0 +1,63 @@
+# Argo CD(Application `argocd`)와 Argo Rollouts(Application `argo-rollouts`)를 만드는 ApplicationSet. hub 클러스터 전용이라
+# appprojects처럼 list generator를 쓰며 `<release>/<cluster>-values.yaml` 규칙의 예외이다. 항목마다 다른 source는 templatePatch로 넣는다.
+# - Application 이름 `argocd`는 바꾸면 안 된다: Helm release name이고 리소스 tracking id의 접두사다.
+# - argo-rollouts의 releaseName은 반드시 `argocd`여야 한다: Deployment selector의 app.kubernetes.io/instance 라벨이
+#   release 이름이고 selector는 바꿀 수 없다. chart 버전은 targetRevision이다.
+# - sync는 수동이다. chart 버전이나 values를 바꾼 커밋은 머지 후 Application을 직접 sync해야 반영된다.
+#   RollingSync를 쓰지 않는다. Application을 UI/CLI로 고쳐도 ApplicationSet이 되돌린다.
+# - 삭제 주의: argocd app delete와 API 삭제는 cascade가 기본이다. 반드시 --cascade=false(UI는 Non-cascading)를 쓴다.
+#   elements에서 항목을 빼면 Application만 지워지고 클러스터 리소스는 남는다.
+#   이 ApplicationSet을 지워야 하면 kubectl delete applicationset -n argo argo --cascade=orphan을 쓴다.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: argo
+  namespace: argo
+  annotations:
+    # project infra를 만드는 appprojects(wave 0) 다음에 적용한다.
+    argocd.argoproj.io/sync-wave: "1"
+    # root-infra가 이 ApplicationSet을 지우면 Application도 함께 지워지므로 prune/cascade에서 제외한다.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - list:
+        elements:
+          - name: argocd
+            spec:
+              source:
+                repoURL: https://github.com/lomeone/helm-chart-infra.git
+                targetRevision: main
+                path: 03-components/argo/argo-cd
+          - name: argo-rollouts
+            spec:
+              sources:
+                - repoURL: https://argoproj.github.io/argo-helm
+                  chart: argo-rollouts
+                  targetRevision: 2.40.9
+                  helm:
+                    releaseName: argocd
+                    valueFiles:
+                      - $values/03-components/argo/argo-rollouts/values.yaml
+                - repoURL: https://github.com/lomeone/helm-chart-infra.git
+                  targetRevision: main
+                  ref: values
+  template:
+    metadata:
+      name: '{{ .name }}'
+    spec:
+      project: infra
+      destination:
+        name: lomeone
+        namespace: argo
+      syncPolicy:
+        automated:
+          enabled: false
+          prune: false
+          selfHeal: false
+  templatePatch: |
+    spec:
+      {{- toYaml .spec | nindent 2 }}
