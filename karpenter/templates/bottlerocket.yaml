@@ -13,6 +13,21 @@ spec:
     - tags:
         karpenter.sh/discovery: {{ .Values.eksCluster.name }}
   role: "KarpenterNodeRole-{{ .Values.eksCluster.name }}"
+  blockDeviceMappings:
+    # OS 볼륨
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: {{ .Values.bottlerocket.nodeClass.volumeSize.os }}
+        volumeType: gp3
+        encrypted: true
+        deleteOnTermination: true
+    # 데이터 볼륨 (kubelet, containerd)
+    - deviceName: /dev/xvdb
+      ebs:
+        volumeSize: {{ .Values.bottlerocket.nodeClass.volumeSize.data }}
+        volumeType: gp3
+        encrypted: true
+        deleteOnTermination: true
   {{- with .Values.node.nodeClass.kubelet }}
   kubelet:
     {{- toYaml . | nindent 4 }}

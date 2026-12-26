@@ -101,6 +101,12 @@ bottlerocket:
   nodeClass:
     name: bottlerocket
     amiAlias: bottlerocket@v1.72.0
+    # Bottlerocket 은 EBS 가 2개다. 지정하지 않을 때의 Karpenter 1.15.1 기본값과 같은 크기를 명시한다
+    volumeSize:
+      # /dev/xvda: OS. 읽기 전용 루트와 설정 파티션. AMI snapshot(2Gi)보다 작을 수 없다
+      os: 6Gi
+      # /dev/xvdb: 데이터. 컨테이너 이미지, 로그, ephemeral storage. AL2023 루트와 같은 크기(AMI snapshot 20Gi가 하한)
+      data: 20Gi
   canary:
     # false 로 바꾸고 `argocd app sync karpenter --prune` 하면 NodePool과 시험 워크로드가 지워진다
     enabled: true
