@@ -55,19 +55,28 @@ helm upgrade --install external-dns ./external-dns -f ./external-dns/overwrite-v
 
 ### argo cd
 
-```bash
-# argo cd
-helmfile apply -f ./argo/helmfile.yaml
+Argo CD는 `03-components/argo/argo-cd` chart(argo-cd, argocd-image-updater, argo-rollouts를 dependency로 묶은 umbrella chart)이고, 설치된 뒤에는 `root-infra` 아래의 Application `argocd`(`01-application-sets/argocd.yaml`)가 관리한다.
 
-# Add keycloak authentication
+- sync는 **수동**이다. `03-components/argo/argo-cd`를 바꾼 PR을 머지한 뒤 diff를 확인하고 sync한다.
+
+```bash
+argocd app diff argocd
+argocd app sync argocd
+```
+
+- **빈 클러스터에 처음 설치하는 절차는 검증된 것이 없다.** Argo CD가 없으면 위 Application도 없으므로 chart를 한 번은 직접 설치해야 한다(release 이름 `argocd`, namespace `argo`). 다만 이 chart에는 다른 컴포넌트의 CRD가 필요한 리소스(`ExternalSecret`, `ECRAuthorizationToken`, `HTTPRoute`, `ServiceMonitor`)가 있고 이미지를 private ECR에서 받으므로, 그대로 설치하면 실패할 수 있다. 처음 설치할 때 확인해 이 절을 갱신한다.
+- 설치 후 `kubectl apply -f ./00-root-app/`를 실행한다(아래 "Argo CD 구조").
+- Keycloak 인증의 client secret은 git에 없으므로 직접 넣는다.
+
+```bash
 kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycloak.clientSecret": "<REPLACE_WITH_CLIENT_SECRET>" }}'
 ```
 
 ## Argo CD 구조 (app of apps / ApplicationSet)
 
 ```
-00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap AppProject + root-infra Application)
-01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의
+00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap-project.yaml, root-infra.yaml)
+01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의. argocd.yaml만 Application이다
 02-installs/          # 클러스터별 ApplicationSet chart와 설치 대상 클러스터 목록 (cilium, istio, olm)
 03-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
 ```
@@ -112,6 +121,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 
 - 예약 파라미터는 `release`(ApplicationSet의 릴리스 항목)와 `global`(values 파일의 `global` 키)뿐이다. `global.cluster`는 필수, `global.version`은 클러스터별 chart 버전 override(선택)이다.
 - `appprojects`는 hub 클러스터 전용이라 `<cluster>-values.yaml` 규칙의 예외이다.
+- `argo/argo-cd`도 예외이다. ApplicationSet 없이 Application `argocd`가 직접 보며 `values.yaml`만 읽는다(`<cluster>-values.yaml`을 추가해도 읽히지 않는다).
 
 ### `-addons` 릴리스
 
