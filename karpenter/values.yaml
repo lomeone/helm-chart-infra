@@ -58,7 +58,8 @@ node:
     cilium:
       enabled: true
     istio:
-      enabled: true
+      # 카나리에서 untaint 동작을 확인한 뒤 true 로 바꾼다. 바꾸고 sync 하면 drift 로 default 노드가 교체된다
+      enabled: false
     requirements:
       - key: karpenter.k8s.aws/instance-family
         operator: In
@@ -108,6 +109,9 @@ bottlerocket:
       key: os
       value: bottlerocket
       effect: NoSchedule
+    istio:
+      # startupTaint cni.istio.io/not-ready. default(node.nodePool.istio)보다 먼저 카나리에서 확인한다
+      enabled: true
     requirements:
       - key: karpenter.k8s.aws/instance-family
         operator: In

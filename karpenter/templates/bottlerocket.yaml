@@ -41,9 +41,12 @@ spec:
         - key: node.cilium.io/agent-not-ready
           value: "true"
           effect: NoExecute
+        {{- if .canary.istio.enabled }}
+        # istio-cni와 ztunnel이 준비되면 istiod(taint.enabled)가 제거한다
         - key: cni.istio.io/not-ready
           value: "true"
           effect: NoSchedule
+        {{- end }}
   disruption:
     # 검증 중에는 노드가 교체되지 않도록 비었을 때만 정리한다
     consolidationPolicy: WhenEmpty
