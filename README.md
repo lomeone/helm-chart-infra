@@ -55,7 +55,7 @@ helm upgrade --install external-dns ./external-dns -f ./external-dns/overwrite-v
 
 ### argo cd
 
-Argo CD는 `03-components/argo/argo-cd` chart(argo-cd, argocd-image-updater, argo-rollouts를 dependency로 묶은 umbrella chart)이고, 설치된 뒤에는 `root-infra` 아래의 Application `argocd`(`01-application-sets/argocd.yaml`)가 관리한다.
+Argo CD는 `03-components/argo/argo-cd` chart(argo-cd chart를 dependency로 쓰는 chart)이고, 설치된 뒤에는 `root-infra` 아래의 ApplicationSet `argo`(`01-application-sets/argo.yaml`)가 만드는 Application `argocd`가 관리한다.
 
 - sync는 **수동**이다. `03-components/argo/argo-cd`를 바꾼 PR을 머지한 뒤 diff를 확인하고 sync한다.
 
@@ -72,12 +72,23 @@ argocd app sync argocd
 kubectl -n argo patch secret argocd-secret --patch='{"stringData": { "oidc.keycloak.clientSecret": "<REPLACE_WITH_CLIENT_SECRET>" }}'
 ```
 
+### argo 설치 항목 (argo rollouts 등)
+
+ApplicationSet `argo`가 `02-installs/argo/<name>-values.yaml`마다 Application `argo-<cluster>-appset`을 만들고, 그것이 ApplicationSet `argo-<cluster>-appset`을 배포해 파일의 `releases`에 적힌 항목만 Application `<release>-<cluster>`로 만든다. Argo CD 자체(`argocd`)는 hub 전용이라 여기에 넣지 않는다.
+
+- Argo Rollouts(`argo-rollouts-<cluster>`)는 원격 chart `argo-rollouts`(`https://argoproj.github.io/argo-helm`)를 직접 설치한다. values는 `03-components/argo/argo-rollouts/values.yaml`과 선택 `<cluster>-values.yaml`, chart 버전은 `02-installs/argo/values.yaml`의 `versions.argo-rollouts`(클러스터 파일의 `versions`로 덮어쓴다), namespace는 `argo`이다.
+- 새 항목(예: argo-workflows, 아직 없음)은 `02-installs/argo/templates/applicationset.yaml`의 `$catalog`, `values.yaml`의 `versions`, `03-components/argo/<release>/values.yaml`을 추가한 뒤 클러스터 파일의 `releases`에 적는다. 새 chart repo나 namespace가 필요하면 AppProject `infra`의 `sourceRepos`와 `namespaces` 컴포넌트도 확인한다.
+- sync는 **수동**이다(`argocd app diff argo-rollouts-lomeone` 확인 후 `argocd app sync argo-rollouts-lomeone`). RollingSync는 없다.
+- `releases`에서 항목을 빼면 Application만 지워지고 클러스터 리소스는 남는다. `releases`는 필수이며 빈 목록(`[]`)도 된다.
+- Argo Rollouts의 Helm release 이름은 `argocd`로 고정한다. Deployment selector에 들어가 있어 바꿀 수 없다.
+- CRD는 `helm.sh/resource-policy: keep`이고 Argo CD가 tracking하지 않는다. 버전을 올리면 sync 때 함께 갱신된다.
+
 ## Argo CD 구조 (app of apps / ApplicationSet)
 
 ```
 00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap-project.yaml, root-infra.yaml)
-01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의. argocd.yaml만 Application이다
-02-installs/          # 클러스터별 ApplicationSet chart와 설치 대상 클러스터 목록 (cilium, istio, olm)
+01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의
+02-installs/          # 클러스터별 ApplicationSet chart와 설치 대상 클러스터 목록 (argo, cilium, istio, olm)
 03-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
 ```
 
@@ -102,12 +113,12 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
   <release>/<cluster>-values.yaml     # 선택. 없으면 공통 values로 설치한다
 ```
 
-- 클러스터 추가: `02-installs/<component>/`에 `global.cluster`를 적은 `*-values.yaml`을 만든다. 파일 이름은 `-values.yaml`로 끝나면 자유다. 컴포넌트의 모든 릴리스가 배포된다.
+- 클러스터 추가: `02-installs/<component>/`에 `global.cluster`를 적은 `*-values.yaml`을 만든다. 파일 이름은 `-values.yaml`로 끝나면 자유다. 컴포넌트의 모든 릴리스가 배포된다. 예외로 `argo`는 파일의 `releases`에 적은 항목만 배포하고, RollingSync를 쓰지 않는다.
 - `<release>/` 아래 파일 이름은 반드시 `<cluster>-values.yaml`(클러스터 이름과 동일)이다. 다르면 읽히지 않는다. `global.cluster`는 쓰지 않는다.
 - 클러스터 파일이 없으면 안 되는 릴리스는 `02-installs/<component>/values.yaml`의 `requiredClusterValues`에 적는다. 파일이 없으면 Argo CD가 렌더링 에러를 내고 sync하지 않는다.
 - 클러스터 제거: `02-installs/<component>/`의 클러스터 파일을 지우면 Application `<component>-<cluster>-appset`만 없어진다. **ApplicationSet `<component>-<cluster>-appset`과 컴포넌트 Application은 남아 `main`의 변경을 계속 배포한다.** 멈추려면 `kubectl delete applicationset -n argo <component>-<cluster>-appset`을 실행한다(클러스터 리소스는 남는다).
 - `global.cluster` 실수: 값이 없거나 두 파일에서 같으면 ApplicationSet `<component>`가 에러가 되어 그 컴포넌트의 클러스터 추가/제거가 멈춘다. 오타면 기존 클러스터는 위의 "제거" 상태가 되고 오타 이름의 것이 새로 생긴다(`<release>/` 파일이 있으면 PR 검사가 실패한다).
-- PR 검사 `validate-appset-values`: 클러스터 값 누락/형식/중복, 알 수 없는 키와 `versions` 오타, `<release>/`의 파일 이름 오타와 `global.cluster`, 필수 클러스터 파일 누락, appset chart 렌더링 실패. 로컬 실행: `ruby scripts/validate-appset-values.rb`
+- PR 검사 `validate-appset-values`: 클러스터 값 누락/형식/중복, 알 수 없는 키와 `versions` 오타, `<release>/`의 파일 이름 오타와 `global.cluster`, 필수 클러스터 파일 누락, `releases` 누락/알 수 없는 항목/중복과 hub 전용 릴리스의 클러스터 파일(argo), appset chart 렌더링 실패. 로컬 실행: `ruby scripts/validate-appset-values.rb`
 - **RollingSync는 wave 순서를 보장하지 않는다.** Application마다 따로 감지한 revision으로 판단하므로, 뒤 wave가 새 커밋을 먼저 감지하면 앞 wave를 기다리지 않는다. 순서가 필요한 변경(CRD -> 본체 등)은 PR을 나눠 앞 릴리스가 Synced/Healthy가 된 것을 확인하고 다음을 머지한다.
 - **Application 정의만 바꾸는 변경**(버전, `02-installs/<component>/templates`): RollingSync가 새 정의로 비교하기 전에 완료로 처리해 sync 없이 OutOfSync로 남을 수 있다. 머지 후 OutOfSync가 남으면 wave 순서대로 수동 sync한다.
 
@@ -121,7 +132,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 
 - 예약 파라미터는 `release`(ApplicationSet의 릴리스 항목)와 `global`(values 파일의 `global` 키)뿐이다. `global.cluster`는 필수, `global.version`은 클러스터별 chart 버전 override(선택)이다.
 - `appprojects`는 hub 클러스터 전용이라 `<cluster>-values.yaml` 규칙의 예외이다.
-- `argo/argo-cd`도 예외이다. ApplicationSet 없이 Application `argocd`가 직접 보며 `values.yaml`만 읽는다(`<cluster>-values.yaml`을 추가해도 읽히지 않는다).
+- `argo/argo-cd`는 hub 전용이다. ApplicationSet `argo`의 list generator가 Application `argocd`를 만들며 `values.yaml`만 읽는다(`<cluster>-values.yaml`은 PR 검사가 실패한다). `argo`의 나머지 릴리스는 `02-installs/argo`를 따른다.
 
 ### `-addons` 릴리스
 

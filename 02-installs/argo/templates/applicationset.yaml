@@ -1,0 +1,73 @@
+{{- /*
+클러스터 파일의 releases에 적힌 항목만 Application <release>-<cluster>로 만든다. chart 버전은 ../values.yaml의 versions.
+릴리스를 추가하려면(예: argo-workflows) 아래 $catalog, ../values.yaml의 versions, 03-components/argo/<release>/values.yaml을 함께 추가한다.
+  releaseName: Helm release 이름. argo-rollouts는 argocd여야 한다(Deployment selector의 app.kubernetes.io/instance이며 바꿀 수 없다).
+RollingSync와 자동 sync는 없다(릴리스끼리 순서 의존이 없고 수동 sync).
+Helm이 채우는 값은 cluster, releases, versions다. 백틱으로 감싼 부분은 Helm이 아니라 ApplicationSet controller가 해석한다.
+*/ -}}
+{{- $cluster := required "cluster is required (set by 01-application-sets/argo.yaml)" .Values.cluster -}}
+{{- $catalog := dict
+  "argo-rollouts" (dict "chart" "argo-rollouts" "releaseName" "argocd" "namespace" "argo")
+}}
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: argo-{{ $cluster }}-appset
+  namespace: argo
+  labels:
+    helm-chart-infra/component: argo
+    helm-chart-infra/cluster: {{ $cluster | quote }}
+  annotations:
+    # Application argo-<cluster>-appset의 prune/cascade에서 제외한다. 지워지면 컴포넌트 Application도 함께 지워진다.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - list:
+        elements:
+          {{- range $name := .Values.releases }}
+          {{- if not (hasKey $catalog $name) }}
+          {{- fail (printf "releases: unknown release %q" $name) }}
+          {{- end }}
+          {{- $release := get $catalog $name }}
+          - release:
+              name: {{ $name | quote }}
+              chart: {{ $release.chart | quote }}
+              version: {{ required (printf "versions.%s is required" $name) (index $.Values.versions $name) | quote }}
+              releaseName: {{ $release.releaseName | quote }}
+              namespace: {{ $release.namespace | quote }}
+          {{- else }}
+          []
+          {{- end }}
+  template:
+    metadata:
+      name: '{{`{{.release.name}}`}}-{{ $cluster }}'
+      labels:
+        helm-chart-infra/component: argo
+        helm-chart-infra/cluster: {{ $cluster | quote }}
+    spec:
+      project: infra
+      destination:
+        name: {{ $cluster | quote }}
+        namespace: '{{`{{.release.namespace}}`}}'
+      sources:
+        - repoURL: https://argoproj.github.io/argo-helm
+          chart: '{{`{{.release.chart}}`}}'
+          targetRevision: '{{`{{.release.version}}`}}'
+          helm:
+            releaseName: '{{`{{.release.releaseName}}`}}'
+            ignoreMissingValueFiles: true
+            valueFiles:
+              - $values/03-components/argo/{{`{{.release.name}}`}}/values.yaml
+              - $values/03-components/argo/{{`{{.release.name}}`}}/{{ $cluster }}-values.yaml
+        - repoURL: https://github.com/lomeone/helm-chart-infra.git
+          targetRevision: main
+          ref: values
+      syncPolicy:
+        automated:
+          enabled: false
+          prune: false
+          selfHeal: false

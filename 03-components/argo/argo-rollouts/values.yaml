@@ -1,0 +1,29 @@
+# 이 release는 argo-cd chart의 global 값(image, domain)을 쓰지 않는다. addPrometheusAnnotations만 이전과 같게 유지한다.
+global:
+  addPrometheusAnnotations: true
+
+fullnameOverride: argo-rollouts
+controller:
+  image:
+    registry: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/quay-io
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 64Mi
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+
+dashboard:
+  enabled: true
+  image:
+    registry: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/quay-io
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 32Mi
