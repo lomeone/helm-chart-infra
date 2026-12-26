@@ -119,8 +119,17 @@ argo-cd:
       targetCPUUtilizationPercentage: 80
       targetMemoryUtilizationPercentage: 80
     extensions:
+      enabled: true
       image:
         repository: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/quay-io/argoprojlabs/argocd-extension-installer
+      extensionList:
+        # Argo CD UI의 Rollout 리소스에 Argo Rollouts 화면을 추가한다.
+        # initContainer가 argocd-server가 뜰 때마다 GitHub release에서 내려받는다(실패하면 Pod가 시작되지 않는다).
+        # v0.4.0 이상은 지금의 Argo CD(v3.4.2)에서 쓰지 못한다. release에 checksum 파일이 없어 검증하지 않는다.
+        - name: rollout-extension
+          env:
+            - name: EXTENSION_URL
+              value: https://github.com/argoproj-labs/rollout-extension/releases/download/v0.3.7/extension.tar
     resources:
       requests:
         cpu: 25m
