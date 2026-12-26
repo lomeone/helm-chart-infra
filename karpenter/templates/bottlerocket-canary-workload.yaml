@@ -2,6 +2,7 @@
 Bottlerocket 카나리 검증용 워크로드 (검증이 끝나면 bottlerocket.canary.enabled=false).
 - canary: bottlerocket-canary 노드, baseline: default 노드
 - 각 Pod의 probe 컨테이너가 두 Service를 10초마다 PING 한다. 로그로 같은 노드/노드 간(양방향) ambient 통신을 본다.
+- canary 의 ebs 컨테이너가 EBS PVC에 10초마다 한 줄을 쓰고 다시 읽는다. 로그의 first 가 현재 Pod 시작 전이면 볼륨이 이어진 것이다.
 */}}
 {{- if .Values.bottlerocket.canary.enabled }}
 {{- $canary := .Values.bottlerocket.canary }}
@@ -15,6 +16,11 @@ metadata:
   namespace: {{ $ns }}
 spec:
   replicas: 1
+  {{- if eq $role "canary" }}
+  # RWO 볼륨: 새 Pod가 다른 노드에 뜨면 RollingUpdate는 Multi-Attach로 멈춘다
+  strategy:
+    type: Recreate
+  {{- end }}
   selector:
     matchLabels:
       app: {{ $role }}
@@ -42,6 +48,9 @@ spec:
         runAsNonRoot: true
         runAsUser: 999
         runAsGroup: 1000
+        {{- if eq $role "canary" }}
+        fsGroup: 1000
+        {{- end }}
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -87,6 +96,48 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+        {{- if eq $role "canary" }}
+        - name: ebs
+          image: {{ $canary.testWorkload.image }}
+          command:
+            - sh
+            - -c
+            - |
+              log=/data/ebs.log
+              echo "$(date -u +%FT%TZ) start pod=${HOSTNAME} previous_lines=$(cat "$log" 2>/dev/null | wc -l)"
+              while true; do
+                line="$(date -u +%FT%TZ) pod=${HOSTNAME} node=${NODE_NAME}"
+                if echo "$line" >> "$log" && sync && [ "$(tail -n 1 "$log")" = "$line" ]; then
+                  echo "OK read='$(tail -n 1 "$log")' lines=$(wc -l < "$log") first='$(head -n 1 "$log")'"
+                else
+                  echo "FAIL $line"
+                fi
+                sleep 10
+              done
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 16Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: canary-data
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -101,4 +152,17 @@ spec:
       port: 6379
       targetPort: 6379
 {{- end }}
+---
+# canary.enabled=false 로 prune 하면 PVC가 지워지고, reclaimPolicy Delete 라서 PV와 EBS 볼륨도 지워진다
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: canary-data
+  namespace: {{ $ns }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: {{ $canary.testWorkload.volume.storageClassName }}
+  resources:
+    requests:
+      storage: {{ $canary.testWorkload.volume.size }}
 {{- end }}

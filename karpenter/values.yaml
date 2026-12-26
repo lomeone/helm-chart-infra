@@ -108,7 +108,7 @@ bottlerocket:
       # /dev/xvdb: 데이터. 컨테이너 이미지, 로그, ephemeral storage. AL2023 루트와 같은 크기(AMI snapshot 20Gi가 하한)
       data: 20Gi
   canary:
-    # false 로 바꾸고 `argocd app sync karpenter --prune` 하면 NodePool과 시험 워크로드가 지워진다
+    # false 로 바꾸고 `argocd app sync karpenter --prune` 하면 NodePool과 시험 워크로드(PVC와 EBS 볼륨 포함)가 지워진다
     enabled: true
     name: bottlerocket-canary
     taint:
@@ -144,3 +144,8 @@ bottlerocket:
       # namespace는 03-components/namespaces 가 만든다 (mesh: ambient)
       namespace: bottlerocket-canary
       image: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/ecr-public/docker/library/redis:8.2.3-alpine
+      # canary 에만 붙는 EBS 검증용 PVC
+      volume:
+        # reclaimPolicy Delete, WaitForFirstConsumer 인 기존 StorageClass
+        storageClassName: gp3
+        size: 1Gi
