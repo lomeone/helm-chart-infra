@@ -67,3 +67,8 @@ topologySpreadConstraints:
         app: istiod
     matchLabelKeys:
       - pod-template-hash
+
+# 노드의 istio-cni와 ztunnel이 Ready가 되면 istiod가 taint cni.istio.io/not-ready 를 제거한다.
+# taint는 노드를 만드는 쪽(karpenter NodePool startupTaints 등)이 붙인다. 이 설정을 끄려면 taint를 붙이는 쪽을 먼저 제거한다.
+taint:
+  enabled: true

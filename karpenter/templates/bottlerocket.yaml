@@ -41,6 +41,9 @@ spec:
         - key: node.cilium.io/agent-not-ready
           value: "true"
           effect: NoExecute
+        - key: cni.istio.io/not-ready
+          value: "true"
+          effect: NoSchedule
   disruption:
     # 검증 중에는 노드가 교체되지 않도록 비었을 때만 정리한다
     consolidationPolicy: WhenEmpty

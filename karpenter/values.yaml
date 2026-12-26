@@ -57,6 +57,8 @@ node:
     terminationGracePeriod: 10m
     cilium:
       enabled: true
+    istio:
+      enabled: true
     requirements:
       - key: karpenter.k8s.aws/instance-family
         operator: In
