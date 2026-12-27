@@ -1,0 +1,58 @@
+# Karpenter 클러스터 발견용 ApplicationSet. 02-installs/karpenter/*-values.yaml이 유일한 클러스터 목록이다(클러스터당 파일 하나).
+# 파일마다 Application `karpenter-<cluster>-appset`을 만들고, 그 Application이 02-installs/karpenter chart로 클러스터별 ApplicationSet(같은 이름)을 배포한다.
+# 컴포넌트 Application `karpenter-<cluster>`의 sync는 수동이다.
+# 삭제 주의: 이 ApplicationSet을 지워야 하면 kubectl delete applicationset -n argo karpenter --cascade=orphan을 쓴다.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: karpenter
+  namespace: argo
+  annotations:
+    # project infra, bootstrap을 쓰므로 appprojects(wave 0) 다음에 적용한다.
+    argocd.argoproj.io/sync-wave: "15"
+    # root-infra가 이 ApplicationSet을 지우면 Application도 함께 지워지므로 prune/cascade에서 제외한다.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - git:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        revision: main
+        files:
+          - path: '02-installs/karpenter/*-values.yaml'
+  template:
+    metadata:
+      # 컴포넌트 Application(karpenter-<cluster>)과 겹치지 않게 -appset을 붙인다.
+      name: 'karpenter-{{.global.cluster}}-appset'
+      labels:
+        helm-chart-infra/component: karpenter
+        helm-chart-infra/cluster: '{{.global.cluster}}'
+    spec:
+      # ApplicationSet만 argo namespace에 만들 수 있으면 되므로 infra가 아니라 bootstrap을 쓴다.
+      project: bootstrap
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: argo
+      source:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        targetRevision: main
+        path: 02-installs/karpenter
+        helm:
+          parameters:
+            - name: cluster
+              value: '{{.global.cluster}}'
+              forceString: true
+      # 배포 대상은 ApplicationSet 하나다.
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m

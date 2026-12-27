@@ -39,9 +39,17 @@ kubectl edit configmap aws-auth -n kube-system
   username: system:node:{{EC2PrivateDNSName}}
 ```
 
+Argo CD가 배포한다(직접 설치하지 않는다). 설치 대상: `02-installs/karpenter/<name>-values.yaml`, chart와 values: `03-components/karpenter/karpenter/`. 아래 "Argo CD 구조" 참고.
+
+- sync는 **수동**이다. diff를 확인하고 sync한다. `--prune`은 NodePool, EC2NodeClass를 지울 수 있으므로 대상을 확인하기 전에는 쓰지 않는다.
+
 ```bash
-helmfile apply -f ./karpenter/helmfile.yaml
+argocd app diff karpenter-lomeone
+argocd app sync karpenter-lomeone
 ```
+
+- Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다.
+- 루트의 `karpenter/`는 이전 경로의 사본이다. 옛 Application `karpenter`를 지운 뒤 별도 PR에서 삭제한다.
 
 ### istio (For service mesh)
 
@@ -88,7 +96,7 @@ ApplicationSet `argo`가 `02-installs/argo/<name>-values.yaml`마다 Application
 ```
 00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap-project.yaml, root-infra.yaml)
 01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의
-02-installs/          # 클러스터별 ApplicationSet chart와 설치 대상 클러스터 목록 (argo, cilium, istio, olm)
+02-installs/          # 클러스터별 ApplicationSet chart와 설치 대상 클러스터 목록 (argo, cilium, istio, karpenter, olm)
 03-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
 ```
 

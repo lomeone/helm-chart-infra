@@ -1,0 +1,55 @@
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: {{ .Values.node.nodePool.name }}
+spec:
+  template:
+    {{- if or .Values.node.nodePool.labels .Values.node.nodePool.additionalAnnotations }}
+    metadata:
+      {{- with .Values.node.nodePool.labels }}
+      labels:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.node.nodePool.additionalAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: {{ .Values.node.nodeClass.name }}
+      expireAfter: {{ .Values.node.nodePool.expireAfter }}
+      terminationGracePeriod: {{ .Values.node.nodePool.terminationGracePeriod }}
+      {{- with .Values.node.nodePool.requirements }}
+      requirements:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if or .Values.node.nodePool.cilium.enabled .Values.node.nodePool.istio.enabled }}
+      startupTaints:
+        {{- if .Values.node.nodePool.cilium.enabled }}
+        - key: node.cilium.io/agent-not-ready
+          value: "true"
+          effect: NoExecute
+        {{- end }}
+        {{- if .Values.node.nodePool.istio.enabled }}
+        # istio-cni와 ztunnel이 준비되면 istiod(taint.enabled)가 제거한다
+        - key: cni.istio.io/not-ready
+          value: "true"
+          effect: NoSchedule
+        {{- end }}
+      {{- end }}
+  {{- with .Values.node.nodePool.disruption }}
+  disruption:
+    consolidationPolicy: {{ .consolidationPolicy }}
+    consolidateAfter: {{ .consolidateAfter }}
+  {{- end }}
+  {{- with .Values.node.nodePool.limits }}
+  limits:
+    cpu: {{ .cpu }}
+    memory: {{ .memory }}
+  {{- end }}
+  {{- if kindIs "invalid" .Values.node.nodePool.weight | not }}
+  weight: {{ .Values.node.nodePool.weight }}
+  {{- end }}

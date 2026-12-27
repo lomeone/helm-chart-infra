@@ -1,0 +1,6 @@
+# 클러스터 이름. 01-application-sets/karpenter.yaml이 이 디렉터리의 *-values.yaml마다 global.cluster를 주입한다 (여기에 쓰지 않는다).
+cluster: ""
+
+# karpenter는 로컬 chart라 versions가 없다. chart 버전은 03-components/karpenter/karpenter/Chart.yaml의 dependency다.
+# 주의: 03-components/karpenter/karpenter/values.yaml에는 lomeone 전용 값(IAM role, ECR, SQS queue, cluster 이름)이 있다.
+# 다른 클러스터를 추가하기 전에 그 값들을 <cluster>-values.yaml로 옮긴다.
