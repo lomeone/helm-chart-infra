@@ -1,0 +1,9 @@
+global:
+  cluster: lomeone
+  repository: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/github/external-secrets/external-secrets
+
+external-secrets:
+  serviceAccount:
+    annotations:
+      # IAM role은 IaC(Terraform)가 관리한다.
+      eks.amazonaws.com/role-arn: arn:aws:iam::396428372646:role/ExternalSecretsServiceAccount

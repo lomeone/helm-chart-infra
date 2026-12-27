@@ -1,0 +1,35 @@
+# release name은 external-secrets, namespace는 security-system 이어야 한다(selector, IRSA trust, RBAC가 의존).
+external-secrets:
+  serviceAccount:
+    create: true
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      memory: 64Mi
+
+  # ServiceMonitor는 만들지 않는다. 이전 helmfile은 enabled: true 였지만 렌더링 시 CRD를 감지하지 못해
+  # (serviceMonitor.renderMode 기본값 skipIfMissing) 생성된 적이 없다. 켜는 것은 별도 변경으로 한다.
+  serviceMonitor:
+    enabled: false
+
+  grafanaDashboard:
+    enabled: true
+
+  webhook:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        memory: 64Mi
+
+  certController:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        memory: 64Mi

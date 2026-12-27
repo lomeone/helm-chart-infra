@@ -47,6 +47,23 @@ helmfile apply -f ./karpenter/helmfile.yaml
 
 Gateway API CRD를 포함해 Argo CD가 배포한다(직접 설치하지 않는다). 설치 대상: `02-installs/istio/<name>-values.yaml`, 릴리스: `02-installs/istio/templates/`, chart/CRD 버전: `02-installs/istio/values.yaml`의 `versions`, values: `03-components/istio/<release>/`(`istio-gateway/<cluster>-values.yaml`은 필수). namespace의 ambient 등록은 `namespaces` 컴포넌트의 `mesh: ambient`로 한다(아래 "Namespace 관리" 참고).
 
+### external-secrets
+
+`03-components/external-secrets/`의 두 chart이다. release 이름과 namespace(`security-system`)는 바꾸지 않는다.
+
+- `external-secrets`: upstream chart `external-secrets`를 dependency로 쓰는 chart(CRD 포함, `ServerSideApply` 필요).
+- `external-secrets-addons`: `ClusterSecretStore`. 본체 다음에 배포한다.
+- IRSA role `ExternalSecretsServiceAccount`는 `IaC`가 관리한다.
+- **아직 `root-infra` 아래에 있지 않다.** 라이브 Application `external-secrets`(git에 정의 없음)는 `apollo-router` 브랜치의 helmfile을 읽으므로, 옮기기 전까지 그 브랜치를 지우거나 바꾸지 않는다. 그동안 여기 값을 바꿔도 클러스터에 반영되지 않는다.
+
+```bash
+helm dependency build 03-components/external-secrets/external-secrets
+helm template external-secrets 03-components/external-secrets/external-secrets -n security-system --include-crds \
+  -f 03-components/external-secrets/external-secrets/values.yaml -f 03-components/external-secrets/external-secrets/lomeone-values.yaml
+helm template external-secrets-addons 03-components/external-secrets/external-secrets-addons -n security-system \
+  -f 03-components/external-secrets/external-secrets-addons/values.yaml -f 03-components/external-secrets/external-secrets-addons/lomeone-values.yaml
+```
+
 ### external-dns
 
 ```bash
