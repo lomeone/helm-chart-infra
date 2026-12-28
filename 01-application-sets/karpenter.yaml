@@ -1,6 +1,11 @@
-# Karpenter 클러스터 발견용 ApplicationSet. 02-installs/karpenter/*-values.yaml이 유일한 클러스터 목록이다(클러스터당 파일 하나).
-# 파일마다 Application `karpenter-<cluster>-appset`을 만들고, 그 Application이 02-installs/karpenter chart로 클러스터별 ApplicationSet(같은 이름)을 배포한다.
-# 컴포넌트 Application `karpenter-<cluster>`의 sync는 수동이다.
+# Karpenter ApplicationSet. 02-installs/karpenter/*-values.yaml이 유일한 클러스터 목록이다(클러스터당 파일 하나).
+# 파일마다 Application `karpenter-<cluster>` 하나를 만든다. CRD, controller, NodePool, EC2NodeClass가 한 chart에 있다.
+# 릴리스가 하나뿐이라 02-installs chart와 클러스터별 ApplicationSet을 두지 않는다.
+# - sync는 수동이다. RollingSync는 controller가 sync를 직접 실행하므로 넣지 않는다.
+# - releaseName은 karpenter로 고정한다. Deployment selector의 app.kubernetes.io/instance이며 바꿀 수 없다.
+# - 주의: 03-components/karpenter/karpenter/values.yaml에는 lomeone 전용 값(IAM role, ECR, SQS queue, cluster 이름)이 있다.
+#   다른 클러스터를 추가하기 전에 그 값들을 <cluster>-values.yaml로 옮긴다.
+# - 클러스터 파일을 지우면 Application만 지워지고 클러스터 리소스는 남는다.
 # 삭제 주의: 이 ApplicationSet을 지워야 하면 kubectl delete applicationset -n argo karpenter --cascade=orphan을 쓴다.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
@@ -25,34 +30,26 @@ spec:
           - path: '02-installs/karpenter/*-values.yaml'
   template:
     metadata:
-      # 컴포넌트 Application(karpenter-<cluster>)과 겹치지 않게 -appset을 붙인다.
-      name: 'karpenter-{{.global.cluster}}-appset'
+      name: 'karpenter-{{.global.cluster}}'
       labels:
         helm-chart-infra/component: karpenter
         helm-chart-infra/cluster: '{{.global.cluster}}'
     spec:
-      # ApplicationSet만 argo namespace에 만들 수 있으면 되므로 infra가 아니라 bootstrap을 쓴다.
-      project: bootstrap
+      project: infra
       destination:
-        server: https://kubernetes.default.svc
-        namespace: argo
+        name: '{{.global.cluster}}'
+        namespace: kube-system
       source:
         repoURL: https://github.com/lomeone/helm-chart-infra.git
         targetRevision: main
-        path: 02-installs/karpenter
+        path: 03-components/karpenter/karpenter
         helm:
-          parameters:
-            - name: cluster
-              value: '{{.global.cluster}}'
-              forceString: true
-      # 배포 대상은 ApplicationSet 하나다.
+          releaseName: karpenter
+          ignoreMissingValueFiles: true
+          valueFiles:
+            - '{{.global.cluster}}-values.yaml'
       syncPolicy:
         automated:
-          prune: true
-          selfHeal: true
-        retry:
-          limit: 5
-          backoff:
-            duration: 10s
-            factor: 2
-            maxDuration: 3m
+          enabled: false
+          prune: false
+          selfHeal: false

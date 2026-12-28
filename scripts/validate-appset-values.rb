@@ -1,10 +1,11 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# 클러스터별 ApplicationSet 구조 컴포넌트(02-installs/<component>/Chart.yaml 이 있는 것)의 values 파일 검사. 의존성: ruby(표준 라이브러리)
+# 02-installs/<component>/가 있는 컴포넌트의 values 파일 검사. 의존성: ruby(표준 라이브러리)
 #   02-installs/<component>/*-values.yaml  클러스터 목록(global.cluster)과 클러스터별 chart 버전(versions). 파일 이름은 자유다.
 #   releases  02-installs/<component>/values.yaml에 releases 키가 있는 컴포넌트(argo)는 클러스터 파일마다 설치할 릴리스 목록을 적는다.
 #   03-components/<component>/<release>/<cluster>-values.yaml  선택. 파일 이름이 클러스터 이름이 아니면 읽히지 않고 기본값으로 설치되므로 여기서 막는다.
+#   Chart.yaml이 없는 02-installs/<component>(karpenter)는 클러스터 목록만 있다. global.cluster 외의 키, values.yaml, templates/는 읽히지 않으므로 막는다.
 # 02-installs에 없는 컴포넌트는 규칙이 달라 검사하지 않는다.
 # 클러스터가 Argo CD에 등록되어 있는지는 알 수 없으므로 02-installs의 global.cluster 오타는 찾지 못한다.
 # 사용법: ruby scripts/validate-appset-values.rb [repo 경로]
@@ -32,10 +33,13 @@ rescue StandardError, Psych::SyntaxError => e
 end
 
 # 02-installs/<component>/*-values.yaml을 검사하고 클러스터 이름 목록을 돌려준다.
-def cluster_list(appset_dir, component_dir, defaults)
+def cluster_list(appset_dir, component_dir, defaults, chart)
   default_versions = defaults['versions'] || {}
   selectable = defaults.key?('releases')
-  allowed = selectable ? %w[global releases versions] : %w[global versions]
+  allowed = if !chart then %w[global]
+            elsif selectable then %w[global releases versions]
+            else %w[global versions]
+            end
   clusters = Hash.new { |h, k| h[k] = [] }
   files = Dir.glob("#{appset_dir}/*-values.yaml").sort
   @errors << "#{appset_dir}: no *-values.yaml files (the cluster list is empty)" if files.empty?
@@ -59,7 +63,7 @@ def cluster_list(appset_dir, component_dir, defaults)
     (global.keys - ['cluster']).each { |k| @errors << "#{file}: unknown key global.#{k} (chart versions go in versions.<release>)" } if global.is_a?(Hash)
 
     versions = values['versions']
-    next if versions.nil?
+    next if versions.nil? || !chart
 
     unless versions.is_a?(Hash)
       @errors << "#{file}: versions must be a mapping"
@@ -128,13 +132,20 @@ def check_release_dir(dir, clusters, hub_only)
   end
 end
 
-appsets = Dir.glob('02-installs/*/Chart.yaml').sort.map { |f| File.dirname(f) }
-@errors << '02-installs/*: no appset chart found' if appsets.empty?
+appsets = Dir.glob('02-installs/*/').sort.map { |d| d.chomp('/') }
+@errors << '02-installs/*: no component directory found' if appsets.empty?
 
 summary = appsets.map do |appset_dir|
   component_dir = "03-components/#{File.basename(appset_dir)}"
-  defaults = load_mapping("#{appset_dir}/values.yaml") || {}
-  clusters = cluster_list(appset_dir, component_dir, defaults)
+  chart = File.file?("#{appset_dir}/Chart.yaml")
+  unless chart
+    %w[values.yaml templates].each do |name|
+      path = "#{appset_dir}/#{name}"
+      @errors << "#{path}: not used without #{appset_dir}/Chart.yaml" if File.exist?(path)
+    end
+  end
+  defaults = chart ? load_mapping("#{appset_dir}/values.yaml") || {} : {}
+  clusters = cluster_list(appset_dir, component_dir, defaults, chart)
   hub_only = Array(defaults['hubOnlyReleases'])
 
   Dir.glob("#{component_dir}/*/").sort.each do |d|
