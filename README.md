@@ -41,7 +41,7 @@ kubectl edit configmap aws-auth -n kube-system
 
 Argo CD가 배포한다(직접 설치하지 않는다). 설치 대상: `02-installs/karpenter/<name>-values.yaml`, ApplicationSet: `01-application-sets/karpenter.yaml`, chart와 values: `03-components/karpenter/karpenter/`. 아래 "Argo CD 구조" 참고.
 
-- sync는 **수동**이다. diff를 확인하고 sync한다. `--prune`은 NodePool, EC2NodeClass를 지울 수 있으므로 대상을 확인하기 전에는 쓰지 않는다.
+- sync는 **수동**이다(NodePool, EC2NodeClass 변경은 노드 교체를 일으키므로 시점을 정해 반영한다). diff를 확인하고 sync한다. `--prune`은 NodePool, EC2NodeClass를 지울 수 있으므로 대상을 확인하기 전에는 쓰지 않는다.
 
 ```bash
 argocd app diff karpenter-lomeone
@@ -63,13 +63,13 @@ Gateway API CRD를 포함해 Argo CD가 배포한다(직접 설치하지 않는�
 - `ClusterSecretStore`는 `templates/`에 있다(`-addons` 릴리스를 따로 두지 않는다). sync-wave `1`이라 CRD와 webhook 다음에 적용된다.
 - IRSA role `ExternalSecretsServiceAccount`는 `IaC`가 관리한다.
 - 설치 대상: `02-installs/external-secrets/<name>-values.yaml`, ApplicationSet: `01-application-sets/external-secrets.yaml`. Application 이름은 `external-secrets-<cluster>`이다. 아래 "Argo CD 구조" 참고.
-- sync는 **수동**이다. diff를 확인하고 sync한다. `--prune`은 `ClusterSecretStore` 등을 지울 수 있으므로 대상을 확인하기 전에는 쓰지 않는다.
+- sync는 **자동**(selfHeal, prune 없음)이다. `main`에 머지하면 CRD를 포함해 바로 반영되므로 chart 버전을 올리는 PR은 머지 전에 렌더링 diff(특히 CRD의 served version 제거)를 확인한다. git에서 지운 리소스는 OutOfSync로 남는다. `--prune`은 `ClusterSecretStore` 등을 지울 수 있으므로 대상을 확인하기 전에는 쓰지 않는다. 되돌릴 때는 revert PR을 머지한다(live를 직접 고치거나 Application의 sync 설정을 꺼도 다시 덮어쓴다).
 - Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다. cascade로 지우면 CRD(Argo CD가 tracking하지 않는다)와 `ExternalSecret`은 남지만 controller, webhook, RBAC, `ClusterSecretStore`가 지워져 Secret이 더 이상 갱신되지 않는다.
 - `apollo-router` 브랜치는 Application `apollo-router`도 읽으므로 지우지 않는다.
 
 ```bash
 argocd app diff external-secrets-lomeone
-argocd app sync external-secrets-lomeone
+argocd app sync external-secrets-lomeone   # 자동 sync가 실패해 재시도가 끝난 경우
 ```
 
 ```bash
@@ -87,7 +87,7 @@ helm template external-secrets 03-components/external-secrets/external-secrets -
 - 자체 `ServiceMonitor`는 `templates/`에 있다. istio용 Prometheus는 `istio-addons`가 관리한다.
 - Prometheus는 PVC 없이 동작한다. Pod가 다시 만들어지면 수집한 데이터가 사라진다.
 - 설치 대상: `02-installs/prometheus-stack/<name>-values.yaml`, ApplicationSet: `01-application-sets/prometheus-stack.yaml`. 아래 "Argo CD 구조" 참고.
-- sync는 **수동**이다. `argocd app diff prometheus-stack-lomeone`을 확인하고 `argocd app sync prometheus-stack-lomeone`을 실행한다. `--prune`은 대상을 확인하기 전에는 쓰지 않는다.
+- sync는 **수동**이다(Prometheus에 PVC가 없어 Pod가 다시 만들어지는 변경은 데이터를 잃으므로 시점을 정해 반영한다). `argocd app diff prometheus-stack-lomeone`을 확인하고 `argocd app sync prometheus-stack-lomeone`을 실행한다. `--prune`은 대상을 확인하기 전에는 쓰지 않는다.
 - Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다.
 - `observability/prometheus-stack`은 이전 helmfile 경로다. 옛 Application `prometheus-stack`을 지운 뒤 별도 PR에서 삭제한다. 그 전에는 옛 경로를 고치지 않는다.
 
@@ -107,7 +107,7 @@ helm upgrade --install external-dns ./external-dns -f ./external-dns/overwrite-v
 
 Argo CD는 `03-components/argo/argo-cd` chart(argo-cd chart를 dependency로 쓰는 chart)이고, 설치된 뒤에는 `root-infra` 아래의 ApplicationSet `argo`(`01-application-sets/argo.yaml`)가 만드는 Application `argocd`가 관리한다.
 
-- sync는 **수동**이다. `03-components/argo/argo-cd`를 바꾼 PR을 머지한 뒤 diff를 확인하고 sync한다.
+- sync는 **수동**이다(자기 자신을 관리하므로 잘못된 변경이 자동 반영되면 Argo CD로 되돌릴 수 없을 수 있다). `03-components/argo/argo-cd`를 바꾼 PR을 머지한 뒤 diff를 확인하고 sync한다.
 
 ```bash
 argocd app diff argocd
@@ -128,7 +128,7 @@ ApplicationSet `argo`가 `02-installs/argo/<name>-values.yaml`마다 Application
 
 - Argo Rollouts(`argo-rollouts-<cluster>`)는 원격 chart `argo-rollouts`(`https://argoproj.github.io/argo-helm`)를 직접 설치한다. values는 `03-components/argo/argo-rollouts/values.yaml`과 선택 `<cluster>-values.yaml`, chart 버전은 `02-installs/argo/values.yaml`의 `versions.argo-rollouts`(클러스터 파일의 `versions`로 덮어쓴다), namespace는 `argo`이다.
 - 새 항목(예: argo-workflows, 아직 없음)은 `02-installs/argo/templates/applicationset.yaml`의 `$catalog`, `values.yaml`의 `versions`, `03-components/argo/<release>/values.yaml`을 추가한 뒤 클러스터 파일의 `releases`에 적는다. 새 chart repo나 namespace가 필요하면 AppProject `infra`의 `sourceRepos`와 `namespaces` 컴포넌트도 확인한다.
-- sync는 **수동**이다(`argocd app diff argo-rollouts-lomeone` 확인 후 `argocd app sync argo-rollouts-lomeone`). RollingSync는 없다.
+- sync는 **자동**(selfHeal, prune 없음)이다. 버전이나 values를 바꾼 PR은 머지하면 바로 반영되므로 머지 전에 렌더링 diff를 확인한다. git에서 지운 리소스는 OutOfSync로 남으며 확인 후 수동으로 prune한다. RollingSync는 없다.
 - `releases`에서 항목을 빼면 Application만 지워지고 클러스터 리소스는 남는다. `releases`는 필수이며 빈 목록(`[]`)도 된다.
 - Argo Rollouts의 Helm release 이름은 `argocd`로 고정한다. Deployment selector에 들어가 있어 바꿀 수 없다.
 - CRD는 `helm.sh/resource-policy: keep`이고 Argo CD가 tracking하지 않는다. 버전을 올리면 sync 때 함께 갱신된다.
