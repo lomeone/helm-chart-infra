@@ -1,0 +1,22 @@
+# Istio가 Gateway API 리소스로 만든 Envoy (ingress gateway와 waypoint). ztunnel에는 gateway.istio.io/managed 라벨이 없어 겹치지 않는다.
+# waypoint는 서비스 namespace에 생기므로 namespace를 제한하지 않는다.
+# 15020(metrics)은 Envoy stats(15090)에 istio-agent metric을 합친 것이라 15090은 따로 긁지 않는다.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: istio-gateway-proxy
+  {{ with .Values.prometheus.podMonitor.selector.matchLabels }}
+  labels:
+    {{ toYaml . | nindent 4 }}
+  {{ end }}
+spec:
+  selector:
+    matchExpressions:
+      - key: gateway.istio.io/managed
+        operator: Exists
+  namespaceSelector:
+    any: true
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 15s
+      path: /stats/prometheus
