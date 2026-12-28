@@ -5,5 +5,5 @@ type: application
 version: 1.0.0
 dependencies:
   - name: kube-prometheus-stack
-    version: 82.9.0
+    version: 96.11.1
     repository: https://prometheus-community.github.io/helm-charts
