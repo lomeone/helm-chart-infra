@@ -1,0 +1,4 @@
+# istiod/lomeone-values.yaml의 global.multiCluster.clusterName과 같아야 한다.
+# 다르면 ztunnel이 workload 인증서를 발급받지 못한다.
+multiCluster:
+  clusterName: lomeone

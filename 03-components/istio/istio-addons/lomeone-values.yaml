@@ -12,3 +12,7 @@ serviceEntry:
       resolution: DNS
       exportTo:
         - "*"
+
+kiali:
+  # istiod CLUSTER_ID와 같아야 한다. 비워 두면 Kiali가 기동할 때 한 번만 자동 감지한다.
+  clusterName: lomeone
