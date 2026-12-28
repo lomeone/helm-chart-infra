@@ -1,0 +1,9 @@
+apiVersion: v2
+name: apollo-router
+description: A helm chart for deploying Apollo Router
+type: application
+version: 1.0.0
+dependencies:
+  - name: router
+    version: 2.14.0
+    repository: oci://ghcr.io/apollographql/helm-charts

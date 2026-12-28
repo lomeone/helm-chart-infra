@@ -1,0 +1,18 @@
+# 모든 클러스터의 공통 값. 클러스터마다 다른 값(graph, subgraph 주소, API key, 외부 노출)은 <cluster>-values.yaml에 쓴다.
+# upstream chart router의 values는 router 아래에 쓴다. router 설정 파일(configuration.yaml)은 router.router.configuration이다.
+router:
+  managedFederation:
+    # 아래 ExternalSecret(templates/external-secret.yaml)이 만드는 Secret
+    existingSecret: apollo-studio-api-key
+    existingSecretKeyRefKey: api-key
+
+externalSecret:
+  secretStoreName: aws-secretsmanager
+
+httpRoute:
+  enabled: false
+  gatewayName: external-gateway
+  gatewayNamespace: istio-gateway
+  service:
+    name: router
+    port: 80
