@@ -1,4 +1,15 @@
+# CRD가 삭제되면 모든 namespace의 ServiceMonitor, PodMonitor, PrometheusRule 등이 함께 삭제되므로 prune에서 제외한다.
+# Argo CD는 CRD에 tracking을 붙이지 않아 지금도 prune 대상으로 잡지 않지만, 그 동작에만 기대지 않는다.
+# kube-prometheus-stack의 crds subchart는 Helm crds/ 디렉터리라 annotation을 붙일 수 없어 끄고,
+# 같은 CRD를 template으로 렌더링하는 prometheus-operator-crds를 쓴다.
+prometheus-operator-crds:
+  crds:
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false
+
 kube-prometheus-stack:
+  crds:
+    enabled: false
   alertmanager:
     enabled: false
   grafana:

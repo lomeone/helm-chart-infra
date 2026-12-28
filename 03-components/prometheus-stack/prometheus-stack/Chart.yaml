@@ -1,9 +1,14 @@
 apiVersion: v2
 name: prometheus-stack
-description: A helm chart for deploying kube-prometheus-stack, its ServiceMonitors and EKS control plane ScrapeConfigs
+description: A helm chart for deploying kube-prometheus-stack, Prometheus Operator CRDs, its ServiceMonitors and EKS control plane ScrapeConfigs
 type: application
 version: 1.0.0
 dependencies:
+  # CRD는 kube-prometheus-stack의 crds subchart 대신 여기서 설치한다(values.yaml 참고).
+  # appVersion(prometheus-operator 버전)이 kube-prometheus-stack의 appVersion과 같아야 한다.
+  - name: prometheus-operator-crds
+    version: 34.0.0
+    repository: https://prometheus-community.github.io/helm-charts
   - name: kube-prometheus-stack
     version: 96.11.1
     repository: https://prometheus-community.github.io/helm-charts
