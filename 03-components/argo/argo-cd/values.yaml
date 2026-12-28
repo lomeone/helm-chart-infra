@@ -42,26 +42,6 @@ argo-cd:
       scopes: "[email, groups, roles]"
     tls:
       create: true
-    cmp:
-      create: true
-      plugins:
-        helmfile:
-          allowConcurrency: true
-          discover:
-            filename: helmfile.yaml
-          generate:
-            command:
-              - bash
-              - "-c"
-              - |
-                if [[ -v ENV_NAME ]]; then
-                  helmfile -n "$ARGOCD_APP_NAMESPACE" -e $ENV_NAME template --include-crds -q
-                elif [[ -v ARGOCD_ENV_ENV_NAME ]]; then
-                  helmfile -n "$ARGOCD_APP_NAMESPACE" -e "$ARGOCD_ENV_ENV_NAME" template --include-crds -q
-                else
-                  helmfile -n "$ARGOCD_APP_NAMESPACE" template --include-crds -q
-                fi
-          lockRepo: false
   controller:
     resources:
       requests:
@@ -142,7 +122,7 @@ argo-cd:
         enabled: true
 
   repoServer:
-    # HPA 사용률은 pod 단위(repo-server + helmfile의 request 합: CPU 300m, memory 640Mi)로 계산한다.
+    # HPA 사용률은 repo-server의 request(CPU 280m, memory 256Mi)를 기준으로 계산한다.
     autoscaling:
       enabled: true
       minReplicas: 1
@@ -158,51 +138,7 @@ argo-cd:
             - type: Pods
               value: 1
               periodSeconds: 60
-    extraContainers:
-      - name: helmfile
-        image: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/github/helmfile/helmfile:v1.2.3
-        # Entrypoint should be Argo CD lightweight CMP server i.e. argocd-cmp-server
-        command: [ "/var/run/argocd/argocd-cmp-server" ]
-        env:
-          - name: HELM_CACHE_HOME
-            value: /tmp/helm/cache
-          - name: HELM_CONFIG_HOME
-            value: /tmp/helm/config
-          - name: HELMFILE_CACHE_HOME
-            value: /tmp/helmfile/cache
-          - name: HELMFILE_TEMPDIR
-            value: /tmp/helmfile/tmp
-        securityContext:
-          runAsNonRoot: true
-          runAsUser: 999
-        volumeMounts:
-          - mountPath: /var/run/argocd
-            name: var-files
-          - mountPath: /home/argocd/cmp-server/plugins
-            name: plugins
-          # Register helmfile plugin into sidecar
-          - mountPath: /home/argocd/cmp-server/config/plugin.yaml
-            subPath: helmfile.yaml
-            name: argocd-cmp-cm
-          # Starting with v2.4, do NOT mount the same tmp volume as the repo-server container. The filesystem separation helps mitigate path traversal attacks.
-          - mountPath: /tmp
-            name: cmp-tmp
-        # helm template 렌더링 중 메모리가 튀므로 request를 넉넉히 둔다 (request = limit)
-        resources:
-          requests:
-            cpu: 20m
-            memory: 384Mi
-          limits:
-            memory: 384Mi
-    volumes:
-      - name: argocd-cmp-cm
-        configMap:
-          name: argocd-cmp-cm
-      - name: helmfile-tmp
-        emptyDir: { }
-      - name: cmp-tmp
-        emptyDir: { }
-    # plugin을 쓰지 않는 Application의 helm template은 이 컨테이너에서 실행된다.
+    # helm template 렌더링은 이 컨테이너에서 실행된다.
     resources:
       requests:
         cpu: 280m

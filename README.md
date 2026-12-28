@@ -95,7 +95,6 @@ helm template external-secrets 03-components/external-secrets/external-secrets -
 - Prometheus에 PVC가 없으므로 Pod가 다시 만들어지는 변경(버전, 이미지, resources 등)은 머지 시점에 수집 데이터를 잃는다. 반영 시점은 머지 시점으로 정한다. revert해도 데이터는 복구되지 않는다.
 - 자동 sync가 재시도까지 실패하면 원인을 고치는 커밋을 머지하거나 `argocd app sync prometheus-stack-lomeone`을 실행한다. live를 직접 고치거나 Application의 sync 설정을 꺼도 다시 덮어쓰므로 중지와 롤백도 git 변경으로 한다.
 - Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다.
-- `observability/prometheus-stack`은 이전 helmfile 경로다. 옛 Application `prometheus-stack`을 지운 뒤 별도 PR에서 삭제한다. 그 전에는 옛 경로를 고치지 않는다.
 
 ```bash
 helm dependency build 03-components/prometheus-stack/prometheus-stack
