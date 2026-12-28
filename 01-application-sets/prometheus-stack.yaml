@@ -1,0 +1,56 @@
+# prometheus-stack ApplicationSet. 02-installs/prometheus-stack/*-values.yaml이 유일한 클러스터 목록이다(클러스터당 파일 하나).
+# 파일마다 Application `prometheus-stack-<cluster>` 하나를 만든다. CRD, operator, Prometheus, 규칙, ServiceMonitor가 한 chart에 있다.
+# 릴리스가 하나뿐이라 02-installs chart와 클러스터별 ApplicationSet을 두지 않는다.
+# - sync는 수동이다. RollingSync는 controller가 sync를 직접 실행하므로 넣지 않는다.
+# - releaseName은 prometheus-stack으로 고정한다. 리소스 이름과 selector에 들어가 있어 바꿀 수 없다.
+# - CRD가 커서 ServerSideApply가 필요하다.
+# - 03-components/prometheus-stack/prometheus-stack/<cluster>-values.yaml은 필수다(ECR 이미지 경로). 없으면 렌더링 에러가 난다.
+# - 클러스터 파일을 지우면 Application만 지워지고 클러스터 리소스는 남는다.
+# 삭제 주의: 이 ApplicationSet을 지워야 하면 kubectl delete applicationset -n argo prometheus-stack --cascade=orphan을 쓴다.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: prometheus-stack
+  namespace: argo
+  annotations:
+    # project infra(appprojects, wave 0)와 namespace observability(namespaces, wave 5) 다음에 적용한다.
+    argocd.argoproj.io/sync-wave: "15"
+    # root-infra가 이 ApplicationSet을 지우면 Application도 함께 지워지므로 prune/cascade에서 제외한다.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - git:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        revision: main
+        files:
+          - path: '02-installs/prometheus-stack/*-values.yaml'
+  template:
+    metadata:
+      name: 'prometheus-stack-{{.global.cluster}}'
+      labels:
+        helm-chart-infra/component: prometheus-stack
+        helm-chart-infra/cluster: '{{.global.cluster}}'
+    spec:
+      project: infra
+      destination:
+        name: '{{.global.cluster}}'
+        namespace: observability
+      source:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        targetRevision: main
+        path: 03-components/prometheus-stack/prometheus-stack
+        helm:
+          releaseName: prometheus-stack
+          valueFiles:
+            - '{{.global.cluster}}-values.yaml'
+      syncPolicy:
+        automated:
+          enabled: false
+          prune: false
+          selfHeal: false
+        syncOptions:
+          - ServerSideApply=true

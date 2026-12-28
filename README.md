@@ -86,7 +86,10 @@ helm template external-secrets 03-components/external-secrets/external-secrets -
 - ECR 이미지 경로는 `lomeone-values.yaml`에 있다. 빼고 렌더링하면 public registry 이미지가 된다.
 - 자체 `ServiceMonitor`는 `templates/`에 있다. istio용 Prometheus는 `istio-addons`가 관리한다.
 - Prometheus는 PVC 없이 동작한다. Pod가 다시 만들어지면 수집한 데이터가 사라진다.
-- **아직 `root-infra` 아래에 있지 않다.** 라이브 Application `prometheus-stack`(git에 정의 없음)은 `main`의 `observability/prometheus-stack`(helmfile)을 읽는다. 옮기기 전까지 그 디렉터리를 지우지 않고, 값을 바꾸려면 두 곳을 함께 고친다.
+- 설치 대상: `02-installs/prometheus-stack/<name>-values.yaml`, ApplicationSet: `01-application-sets/prometheus-stack.yaml`. 아래 "Argo CD 구조" 참고.
+- sync는 **수동**이다. `argocd app diff prometheus-stack-lomeone`을 확인하고 `argocd app sync prometheus-stack-lomeone`을 실행한다. `--prune`은 대상을 확인하기 전에는 쓰지 않는다.
+- Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다.
+- `observability/prometheus-stack`은 이전 helmfile 경로다. 옛 Application `prometheus-stack`을 지운 뒤 별도 PR에서 삭제한다. 그 전에는 옛 경로를 고치지 않는다.
 
 ```bash
 helm dependency build 03-components/prometheus-stack/prometheus-stack
@@ -135,7 +138,7 @@ ApplicationSet `argo`가 `02-installs/argo/<name>-values.yaml`마다 Application
 ```
 00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap-project.yaml, root-infra.yaml)
 01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의
-02-installs/          # 설치 대상 클러스터 목록(argo, cilium, external-secrets, istio, karpenter, olm)과 클러스터별 ApplicationSet chart(external-secrets, karpenter 제외)
+02-installs/          # 설치 대상 클러스터 목록(argo, cilium, external-secrets, istio, karpenter, olm, prometheus-stack)과 클러스터별 ApplicationSet chart(external-secrets, karpenter, prometheus-stack 제외)
 03-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
 ```
 
@@ -160,7 +163,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
   <release>/<cluster>-values.yaml     # 선택. 없으면 공통 values로 설치한다
 ```
 
-- 클러스터 추가(external-secrets, karpenter는 아래 별도 항목): `02-installs/<component>/`에 `global.cluster`를 적은 `*-values.yaml`을 만든다. 파일 이름은 `-values.yaml`로 끝나면 자유다. 컴포넌트의 모든 릴리스가 배포된다. 예외로 `argo`는 파일의 `releases`에 적은 항목만 배포하고, RollingSync를 쓰지 않는다.
+- 클러스터 추가(external-secrets, karpenter, prometheus-stack은 아래 별도 항목): `02-installs/<component>/`에 `global.cluster`를 적은 `*-values.yaml`을 만든다. 파일 이름은 `-values.yaml`로 끝나면 자유다. 컴포넌트의 모든 릴리스가 배포된다. 예외로 `argo`는 파일의 `releases`에 적은 항목만 배포하고, RollingSync를 쓰지 않는다.
 - `<release>/` 아래 파일 이름은 반드시 `<cluster>-values.yaml`(클러스터 이름과 동일)이다. 다르면 읽히지 않는다. `global.cluster`는 쓰지 않는다.
 - 클러스터 파일이 없으면 안 되는 릴리스는 `02-installs/<component>/values.yaml`의 `requiredClusterValues`에 적는다. 파일이 없으면 Argo CD가 렌더링 에러를 내고 sync하지 않는다.
 - 클러스터 제거: `02-installs/<component>/`의 클러스터 파일을 지우면 Application `<component>-<cluster>-appset`만 없어진다. **ApplicationSet `<component>-<cluster>-appset`과 컴포넌트 Application은 남아 `main`의 변경을 계속 배포한다.** 멈추려면 `kubectl delete applicationset -n argo <component>-<cluster>-appset`을 실행한다(클러스터 리소스는 남는다).
@@ -169,7 +172,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 - **RollingSync는 wave 순서를 보장하지 않는다.** Application마다 따로 감지한 revision으로 판단하므로, 뒤 wave가 새 커밋을 먼저 감지하면 앞 wave를 기다리지 않는다. 순서가 필요한 변경(CRD -> 본체 등)은 PR을 나눠 앞 릴리스가 Synced/Healthy가 된 것을 확인하고 다음을 머지한다.
 - **Application 정의만 바꾸는 변경**(버전, `02-installs/<component>/templates`): RollingSync가 새 정의로 비교하기 전에 완료로 처리해 sync 없이 OutOfSync로 남을 수 있다. 머지 후 OutOfSync가 남으면 wave 순서대로 수동 sync한다.
 
-**`02-installs/`에 클러스터 목록만 있는 컴포넌트** (external-secrets, karpenter. 릴리스가 하나라 ApplicationSet 하나가 Application을 직접 만든다)
+**`02-installs/`에 클러스터 목록만 있는 컴포넌트** (external-secrets, karpenter, prometheus-stack. 릴리스가 하나라 ApplicationSet 하나가 Application을 직접 만든다)
 
 ```
 ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/<component>/*-values.yaml 마다
@@ -180,7 +183,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 03-components/<component>/<release>/<cluster>-values.yaml # 필수
 ```
 
-- 클러스터 추가: `global.cluster`를 적은 `*-values.yaml`을 만든다. `<release>/<cluster>-values.yaml`도 함께 만든다(karpenter: IAM role, cluster 이름, SQS queue). 없으면 PR 검사가 실패하고 Argo CD가 렌더링하지 못한다.
+- 클러스터 추가: `global.cluster`를 적은 `*-values.yaml`을 만든다. `<release>/<cluster>-values.yaml`도 함께 만든다(karpenter: IAM role, cluster 이름, SQS queue. prometheus-stack: ECR 이미지 경로). 없으면 PR 검사가 실패하고 Argo CD가 렌더링하지 못한다.
 - 클러스터 파일을 지우면 Application `<component>-<cluster>`가 지워진다. 클러스터 리소스는 남는다.
 - chart 버전은 로컬 chart의 `Chart.yaml` dependency다. `versions` override는 없다.
 
