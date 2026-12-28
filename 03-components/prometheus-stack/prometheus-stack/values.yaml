@@ -12,13 +12,15 @@ kube-prometheus-stack:
         dashboard: grafana
   kubeProxy:
     enabled: false
-  # chart 96의 기본값은 만료 없는 ServiceAccount token을 control plane ServiceMonitor에 붙인다.
-  # coredns와 etcd는 http로 긁고 token을 확인하지 않으므로, 평문으로 보내지 않도록 끈다.
+  # coredns와 etcd는 http로 긁고 token을 확인하지 않는다. control plane scrape class의 token이
+  # 평문으로 나가지 않도록 authorization이 없는 plain-http class를 지정한다.
   coreDns:
     serviceMonitor:
+      scrapeClass: plain-http
       authorization: null
   kubeEtcd:
     serviceMonitor:
+      scrapeClass: plain-http
       authorization: null
   kube-state-metrics:
     # 기동 시 클러스터 전체 리소스를 list하면서 메모리가 튄다 (64Mi에서 OOMKilled)
@@ -69,7 +71,15 @@ kube-prometheus-stack:
           memory: 32Mi
 
   prometheus:
+    # chart 96의 기본값은 control plane 인증용으로 만료 없는 ServiceAccount token Secret을 만든다.
+    # Secret 대신 kubelet이 갱신하는 Pod의 projected token을 scrape class로 쓴다.
+    serviceAccount:
+      createTokenSecret: false
+    controlPlaneScrapeClass:
+      enabled: true
     prometheusSpec:
+      scrapeClasses:
+        - name: plain-http
       enableRemoteWriteReceiver: true
       resources:
         requests:
