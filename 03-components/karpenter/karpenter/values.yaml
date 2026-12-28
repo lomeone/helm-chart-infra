@@ -1,8 +1,10 @@
 # 클러스터 전용 값(IAM role, cluster 이름, SQS queue)은 <cluster>-values.yaml에 둔다. 파일이 없으면 배포할 수 없다.
 karpenter:
-  # 수집은 아래 podMonitor(templates/podmonitor.yaml)를 쓴다
   serviceMonitor:
-    enabled: false
+    enabled: true
+    # observability의 Prometheus(prometheus-stack)는 이 label이 있는 ServiceMonitor만 고른다
+    additionalLabels:
+      release: prometheus-stack
 
   replicas: 1
 
@@ -36,12 +38,6 @@ karpenter:
     awsFeatureGates:
       # EC2NodeClass kubelet 값에 CEL 식을 쓰기 위해 필요 (아래 node.nodeClass.kubelet.maxPods)
       nodeClassCEL: true
-
-podMonitor:
-  enabled: true
-  # observability의 Prometheus(prometheus-stack)는 이 label이 있는 PodMonitor만 고른다
-  labels:
-    release: prometheus-stack
 
 node:
   nodePool:
