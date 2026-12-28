@@ -1,4 +1,4 @@
-# lomeone 클러스터의 Apollo Router 값. 바꾸려면 PR을 올리고, 머지 후 Argo CD에서 apollo-router-lomeone을 sync한다.
+# lomeone 클러스터의 Apollo Router 값. 바꾸려면 PR을 올린다. 머지하면 Argo CD가 바로 반영한다(자동 sync).
 router:
   managedFederation:
     # supergraph schema는 git이 아니라 Apollo GraphOS에서 받는다. 여기서는 어느 graph의 어느 variant를 쓰는지 정한다.

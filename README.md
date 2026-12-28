@@ -69,7 +69,6 @@ Gateway API CRD를 포함해 Argo CD가 배포한다(직접 설치하지 않는�
 - 설치 대상: `02-installs/external-secrets/<name>-values.yaml`, ApplicationSet: `01-application-sets/external-secrets.yaml`. Application 이름은 `external-secrets-<cluster>`이다. 아래 "Argo CD 구조" 참고.
 - sync는 **자동**(selfHeal, prune 없음)이다. `main`에 머지하면 CRD를 포함해 바로 반영되므로 chart 버전을 올리는 PR은 머지 전에 렌더링 diff(특히 CRD의 served version 제거)를 확인한다. git에서 지운 리소스는 OutOfSync로 남는다. `--prune`은 `ClusterSecretStore` 등을 지울 수 있으므로 대상을 확인하기 전에는 쓰지 않는다. 되돌릴 때는 revert PR을 머지한다(live를 직접 고치거나 Application의 sync 설정을 꺼도 다시 덮어쓴다).
 - Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다. cascade로 지우면 CRD(Argo CD가 tracking하지 않는다)와 `ExternalSecret`은 남지만 controller, webhook, RBAC, `ClusterSecretStore`가 지워져 Secret이 더 이상 갱신되지 않는다.
-- `apollo-router` 브랜치는 옛 Application `apollo-router`가 읽는다. 그 Application을 지우기 전에는 브랜치를 지우지 않는다.
 
 ```bash
 argocd app diff external-secrets-lomeone
@@ -95,7 +94,6 @@ helm template external-secrets 03-components/external-secrets/external-secrets -
 - Prometheus에 PVC가 없으므로 Pod가 다시 만들어지는 변경(버전, 이미지, resources 등)은 머지 시점에 수집 데이터를 잃는다. 반영 시점은 머지 시점으로 정한다. revert해도 데이터는 복구되지 않는다.
 - 자동 sync가 재시도까지 실패하면 원인을 고치는 커밋을 머지하거나 `argocd app sync prometheus-stack-lomeone`을 실행한다. live를 직접 고치거나 Application의 sync 설정을 꺼도 다시 덮어쓰므로 중지와 롤백도 git 변경으로 한다.
 - Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다.
-- `observability/prometheus-stack`은 이전 helmfile 경로다. 옛 Application `prometheus-stack`을 지운 뒤 별도 PR에서 삭제한다. 그 전에는 옛 경로를 고치지 않는다.
 
 ```bash
 helm dependency build 03-components/prometheus-stack/prometheus-stack
@@ -110,13 +108,9 @@ helm template prometheus-stack 03-components/prometheus-stack/prometheus-stack -
 - upstream chart `router`를 dependency에 둔다. values는 `router` 아래에 쓰고, router 설정 파일은 `router.router.configuration`이다.
 - 클러스터별로 바꾸는 값은 `lomeone-values.yaml`에 있다: GraphOS `graphRef`, subgraph 주소 override, API key의 Secrets Manager 이름, `httpRoute`. supergraph schema는 git이 아니라 Apollo GraphOS에서 받는다.
 - 설치 대상: `02-installs/apollo-router/<name>-values.yaml`, ApplicationSet: `01-application-sets/apollo-router.yaml`. Application 이름은 `apollo-router-<cluster>`이다.
-- sync는 **수동**이다. values를 바꾼 PR을 머지한 뒤 diff를 확인하고 sync한다.
-
-```bash
-argocd app diff apollo-router-lomeone
-argocd app sync apollo-router-lomeone
-```
-
+- sync는 **자동**(prune, selfHeal)이다. `main`에 머지하면 바로 반영되고 git에서 지운 리소스는 클러스터에서도 지워진다. 머지 전에 렌더링 diff로 삭제되는 리소스를 확인한다.
+- `ExternalSecret`이 지워지거나 이름이 바뀌면 그것이 소유한 Secret `apollo-studio-api-key`도 지워지고, 그 뒤에 뜨는 router Pod는 API key 없이 시작한다.
+- live를 직접 고쳐도 다시 덮어쓰므로 중지와 롤백은 git 변경으로 한다. 자동 sync가 재시도까지 실패하면 원인을 고치는 커밋을 머지하거나 `argocd app sync apollo-router-lomeone`을 실행한다.
 - Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다.
 
 ```bash
