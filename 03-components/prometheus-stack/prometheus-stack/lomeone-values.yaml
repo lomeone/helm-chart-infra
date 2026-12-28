@@ -1,0 +1,18 @@
+global:
+  cluster: lomeone
+
+# 이미지는 lomeone 계정의 ECR pull-through cache에서 받는다.
+kube-prometheus-stack:
+  kube-state-metrics:
+    image:
+      registry: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/k8s
+  prometheusOperator:
+    image:
+      registry: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/quay-io
+    prometheusConfigReloader:
+      image:
+        registry: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/quay-io
+  prometheus:
+    prometheusSpec:
+      image:
+        registry: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/quay-io
