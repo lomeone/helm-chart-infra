@@ -1,0 +1,12 @@
+# 메시 안의 클러스터 이름(istiod CLUSTER_ID). metric의 source_cluster/destination_cluster에 나온다.
+# ztunnel/lomeone-values.yaml의 multiCluster.clusterName과 같아야 한다.
+# trustDomain(cluster.local)과 SPIFFE ID에는 영향이 없다.
+global:
+  multiCluster:
+    clusterName: lomeone
+
+# 옛 이름(Kubernetes)으로 접속하는 proxy의 XDS 접속과 자기 인증서 발급을 받아준다(전환용).
+# ztunnel의 workload 인증서 발급(node authorizer)에는 별칭이 적용되지 않는다(1.32.2).
+# 따라서 이 값을 머지한 뒤 바로 ztunnel의 clusterName을 바꾼다.
+extraContainerArgs:
+  - --clusterAliases=Kubernetes=lomeone
