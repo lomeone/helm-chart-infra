@@ -2,7 +2,7 @@ grafana:
   name: grafana
   image:
     repository: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/docker-hub/grafana/grafana
-    tag: 12.1.0
+    tag: 13.4.1
   resources:
     requests:
       cpu: 25m
