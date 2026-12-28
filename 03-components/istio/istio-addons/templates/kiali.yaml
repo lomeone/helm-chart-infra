@@ -13,6 +13,10 @@ spec:
       requests:
         cpu: 10m
         memory: 128Mi
+{{- with (.Values.kiali).clusterName }}
+  kubernetes_config:
+    cluster_name: {{ . | quote }}
+{{- end }}
   external_services:
     grafana:
       dashboards:
