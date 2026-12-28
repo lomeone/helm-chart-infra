@@ -1,0 +1,12 @@
+karpenter:
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::396428372646:role/KarpenterControllerRole-lomeone-eks
+
+  settings:
+    clusterName: lomeone-eks
+    interruptionQueue: Karpenter-lomeone-eks-SpotInterruptionQueue
+
+# NodePool/EC2NodeClass의 discovery tag와 node role 이름에 쓴다
+eksCluster:
+  name: lomeone-eks

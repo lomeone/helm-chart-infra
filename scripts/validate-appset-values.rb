@@ -6,6 +6,7 @@
 #   releases  02-installs/<component>/values.yaml에 releases 키가 있는 컴포넌트(argo)는 클러스터 파일마다 설치할 릴리스 목록을 적는다.
 #   03-components/<component>/<release>/<cluster>-values.yaml  선택. 파일 이름이 클러스터 이름이 아니면 읽히지 않고 기본값으로 설치되므로 여기서 막는다.
 #   Chart.yaml이 없는 02-installs/<component>(karpenter)는 클러스터 목록만 있다. global.cluster 외의 키, values.yaml, templates/는 읽히지 않으므로 막는다.
+#   이 컴포넌트는 모든 릴리스에 <cluster>-values.yaml이 필수다.
 # 02-installs에 없는 컴포넌트는 규칙이 달라 검사하지 않는다.
 # 클러스터가 Argo CD에 등록되어 있는지는 알 수 없으므로 02-installs의 global.cluster 오타는 찾지 못한다.
 # 사용법: ruby scripts/validate-appset-values.rb [repo 경로]
@@ -153,8 +154,10 @@ summary = appsets.map do |appset_dir|
     check_release_dir(dir, clusters, hub_only.include?(File.basename(dir)))
   end
 
-  # 클러스터별 파일이 없으면 설치하면 안 되는 릴리스 (02-installs/<component>/values.yaml의 requiredClusterValues)
-  Array(defaults['requiredClusterValues']).product(clusters).each do |release, cluster|
+  # 클러스터별 파일이 없으면 설치하면 안 되는 릴리스 (02-installs/<component>/values.yaml의 requiredClusterValues).
+  # Chart.yaml이 없는 컴포넌트는 모든 릴리스가 해당한다.
+  required = chart ? Array(defaults['requiredClusterValues']) : Dir.glob("#{component_dir}/*/").map { |d| File.basename(d) }
+  required.product(clusters).each do |release, cluster|
     file = "#{component_dir}/#{release}/#{cluster}-values.yaml"
     @errors << "#{file}: required for this release, but missing" unless File.file?(file)
   end

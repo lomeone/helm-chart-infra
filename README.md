@@ -138,10 +138,10 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 
 02-installs/<component>/<name>-values.yaml                # global.cluster만 쓴다. Chart.yaml, values.yaml, templates/는 두지 않는다
 03-components/<component>/<release>/values.yaml           # 공통 values
-03-components/<component>/<release>/<cluster>-values.yaml # 선택
+03-components/<component>/<release>/<cluster>-values.yaml # 필수
 ```
 
-- 클러스터 추가: `global.cluster`를 적은 `*-values.yaml`을 만든다. karpenter는 그 전에 공통 `values.yaml`의 lomeone 전용 값을 `<cluster>-values.yaml`로 옮긴다.
+- 클러스터 추가: `global.cluster`를 적은 `*-values.yaml`을 만든다. `<release>/<cluster>-values.yaml`도 함께 만든다(karpenter: IAM role, cluster 이름, SQS queue). 없으면 PR 검사가 실패하고 Argo CD가 렌더링하지 못한다.
 - 클러스터 파일을 지우면 Application `<component>-<cluster>`가 지워진다. 클러스터 리소스는 남는다.
 - chart 버전은 로컬 chart의 `Chart.yaml` dependency다. `versions` override는 없다.
 
