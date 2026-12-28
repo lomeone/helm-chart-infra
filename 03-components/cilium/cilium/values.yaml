@@ -10,12 +10,6 @@ certgen:
       # 남은 옛 Job 때문에 OutOfSync가 되지 않게 한다.
       argocd.argoproj.io/compare-options: IgnoreExtraneous
 
-# chart의 helm 방식 인증서 Secret에만 붙는 값이다. 지금(cronJob 방식)은 렌더 결과에 영향이 없다. 라이브 cilium-ca는 helm 방식일 때
-# 받은 이 annotation으로 OutOfSync와 prune에서 제외된다(certgen은 있는 cilium-ca를 고치지 않는다). helm 방식으로 되돌릴 때도 쓴다.
-nonIdempotentAnnotations:
-  argocd.argoproj.io/compare-options: IgnoreExtraneous
-  argocd.argoproj.io/sync-options: Prune=false
-
 # CNI 설정: VPC CNI와 chaining 모드로 사용
 cni:
   chainingMode: aws-cni       # AWS CNI와 연결되는 chaining 모드 사용
