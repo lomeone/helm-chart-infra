@@ -188,13 +188,12 @@ argo-cd:
           - mountPath: /tmp
             name: cmp-tmp
         # helm template 렌더링 중 메모리가 튀므로 request를 넉넉히 둔다 (request = limit)
-        # 지금 이 plugin을 쓰는 Application은 apollo-router뿐이다. 큰 chart를 plugin으로 옮기면 다시 정한다.
         resources:
           requests:
             cpu: 20m
-            memory: 256Mi
+            memory: 384Mi
           limits:
-            memory: 256Mi
+            memory: 384Mi
     volumes:
       - name: argocd-cmp-cm
         configMap:
@@ -207,9 +206,9 @@ argo-cd:
     resources:
       requests:
         cpu: 280m
-        memory: 384Mi
+        memory: 256Mi
       limits:
-        memory: 384Mi
+        memory: 256Mi
     metrics:
       enabled: true
       serviceMonitor:
