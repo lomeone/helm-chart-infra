@@ -4,7 +4,7 @@
 Argo CD가 배포한다(직접 설치하지 않는다). 설치 대상: `02-installs/cilium/<name>-values.yaml`, 릴리스: `02-installs/cilium/templates/`, chart 버전: `02-installs/cilium/values.yaml`의 `versions`, values: `03-components/cilium/<release>/`. 구조는 아래 "Argo CD 구조" 참고.
 
 - `cilium` 릴리스는 `cilium/<cluster>-values.yaml`이 필수다(`k8sServiceHost`, `k8sServicePort`, `cluster.name`, `cluster.id`).
-- chart가 `cilium-ca`와 hubble 인증서를 렌더링할 때마다 새로 만든다. `main`에 커밋이 반영되면 `cilium-<cluster>`가 sync되면서 인증서 Secret이 바뀔 수 있다(Pod는 재시작하지 않는다).
+- `cilium-ca`와 hubble 인증서는 chart가 렌더하지 않고 certgen Job/CronJob(`hubble.tls.auto.method: cronJob`)이 만든다. Hubble 인증서(1년)는 4개월마다 갱신된다. `cilium-ca`는 있으면 재사용하며 자동 갱신되지 않는다. CA 남은 기간이 1년보다 짧아지면 certgen이 실패하므로 그 전에 CA를 교체한다.
 
 ### OLM (operator lifecycle manager)
 
