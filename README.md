@@ -89,6 +89,7 @@ helm template external-secrets 03-components/external-secrets/external-secrets -
 - upstream chart `kube-prometheus-stack`을 dependency에 둔다(CRD 포함, `ServerSideApply` 필요). values는 `kube-prometheus-stack` 아래에 쓴다.
 - ECR 이미지 경로는 `lomeone-values.yaml`에 있다. 빼고 렌더링하면 public registry 이미지가 된다.
 - Prometheus는 label 제한 없이 모든 namespace의 `ServiceMonitor`, `PodMonitor`, `PrometheusRule`을 읽는다. monitor/rule은 해당 컴포넌트가 관리한다(istio는 `istio-addons`).
+- EKS control plane: controller-manager와 scheduler는 Pod가 보이지 않으므로 `metrics.eks.amazonaws.com` API를 `ScrapeConfig`(chart의 `templates/`)로 수집한다. etcd는 수집하지 않는다.
 - Prometheus는 PVC 없이 동작한다. Pod가 다시 만들어지면 수집한 데이터가 사라진다.
 - 설치 대상: `02-installs/prometheus-stack/<name>-values.yaml`, ApplicationSet: `01-application-sets/prometheus-stack.yaml`. 아래 "Argo CD 구조" 참고.
 - sync는 **수동**이다(Prometheus에 PVC가 없어 Pod가 다시 만들어지는 변경은 데이터를 잃으므로 시점을 정해 반영한다). `argocd app diff prometheus-stack-lomeone`을 확인하고 `argocd app sync prometheus-stack-lomeone`을 실행한다. `--prune`은 대상을 확인하기 전에는 쓰지 않는다.

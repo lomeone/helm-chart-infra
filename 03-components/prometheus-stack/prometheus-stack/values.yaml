@@ -12,16 +12,29 @@ kube-prometheus-stack:
         dashboard: grafana
   kubeProxy:
     enabled: false
-  # coredns와 etcd는 http로 긁고 token을 확인하지 않는다. control plane scrape class의 token이
+  # coredns는 http로 긁고 token을 확인하지 않는다. control plane scrape class의 token이
   # 평문으로 나가지 않도록 authorization이 없는 plain-http class를 지정한다.
   coreDns:
     serviceMonitor:
       scrapeClass: plain-http
       authorization: null
+  # EKS는 control plane Pod를 노출하지 않아 chart의 Service, ServiceMonitor로는 target이 생기지 않는다.
+  # etcd는 수집, 규칙, dashboard를 모두 끈다.
   kubeEtcd:
+    enabled: false
+  # controller-manager와 scheduler는 templates/eks-control-plane-scrapeconfig.yaml이
+  # metrics.eks.amazonaws.com API로 수집한다. 규칙과 dashboard는 남겨야 해서 enabled는 두고
+  # chart의 Service, ServiceMonitor만 끈다.
+  kubeControllerManager:
+    service:
+      enabled: false
     serviceMonitor:
-      scrapeClass: plain-http
-      authorization: null
+      enabled: false
+  kubeScheduler:
+    service:
+      enabled: false
+    serviceMonitor:
+      enabled: false
   kube-state-metrics:
     # 기동 시 클러스터 전체 리소스를 list하면서 메모리가 튄다 (64Mi에서 OOMKilled)
     resources:
@@ -75,6 +88,11 @@ kube-prometheus-stack:
     # Secret 대신 kubelet이 갱신하는 Pod의 projected token을 scrape class로 쓴다.
     serviceAccount:
       createTokenSecret: false
+    # EKS control plane metrics API(controller-manager, scheduler) 조회 권한
+    additionalRulesForClusterRole:
+      - apiGroups: ["metrics.eks.amazonaws.com"]
+        resources: ["kcm/metrics", "ksh/metrics"]
+        verbs: ["get"]
     controlPlaneScrapeClass:
       enabled: true
     prometheusSpec:

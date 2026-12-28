@@ -1,6 +1,6 @@
 apiVersion: v2
 name: prometheus-stack
-description: A helm chart for deploying kube-prometheus-stack and its ServiceMonitors
+description: A helm chart for deploying kube-prometheus-stack, its ServiceMonitors and EKS control plane ScrapeConfigs
 type: application
 version: 1.0.0
 dependencies:

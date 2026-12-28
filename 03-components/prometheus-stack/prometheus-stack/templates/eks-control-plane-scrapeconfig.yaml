@@ -1,0 +1,32 @@
+# EKS가 API group metrics.eks.amazonaws.com으로 노출하는 controller-manager, scheduler metric을 수집한다.
+# https://docs.aws.amazon.com/eks/latest/userguide/view-raw-metrics.html
+# - job 이름은 kube-prometheus-stack의 규칙과 dashboard가 쓰는 값이어야 한다.
+# - AWS 예시는 apiserver endpoint마다 긁지만, 응답은 aggregated API 뒤의 extension server가 만들어
+#   같은 series가 중복될 수 있으므로 kubernetes Service를 target 하나로 긁는다.
+# - 인증은 control plane scrape class(Pod의 projected token)를 쓴다. token이 나가므로 https만 쓴다.
+# - 권한은 values.yaml의 prometheus.additionalRulesForClusterRole이 준다.
+{{- range $job, $component := dict "kube-controller-manager" "kcm" "kube-scheduler" "ksh" }}
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: {{ $.Release.Name }}-eks-{{ $job }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    # Prometheus의 scrapeConfigSelector가 고르는 label
+    release: {{ $.Release.Name }}
+spec:
+  jobName: {{ $job }}
+  scrapeClass: kube-prometheus-stack-control-plane
+  scheme: HTTPS
+  metricsPath: /apis/metrics.eks.amazonaws.com/v1/{{ $component }}/container/metrics
+  scrapeInterval: 30s
+  tlsConfig:
+    ca:
+      configMap:
+        name: kube-root-ca.crt
+        key: ca.crt
+  staticConfigs:
+    - targets:
+        - kubernetes.default.svc:443
+{{- end }}
