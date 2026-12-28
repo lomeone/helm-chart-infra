@@ -12,6 +12,17 @@ controller:
       memory: 64Mi
     limits:
       memory: 64Mi
+  # chart 2.42.0부터 기본값이 비어 있다(upstream이 제거). 이전 chart 기본값을 그대로 유지한다.
+  # 없으면 새 Pod가 컨테이너 시작 직후 Ready가 되어, 기동에 실패해도 rolling update가 진행될 수 있다.
+  readinessProbe:
+    httpGet:
+      path: /metrics
+      port: metrics
+    initialDelaySeconds: 15
+    periodSeconds: 5
+    failureThreshold: 3
+    successThreshold: 1
+    timeoutSeconds: 4
   metrics:
     enabled: true
     serviceMonitor:
