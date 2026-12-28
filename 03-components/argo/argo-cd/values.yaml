@@ -142,10 +142,22 @@ argo-cd:
         enabled: true
 
   repoServer:
+    # HPA 사용률은 pod 단위(repo-server + helmfile의 request 합: CPU 300m, memory 640Mi)로 계산한다.
     autoscaling:
       enabled: true
+      minReplicas: 1
+      maxReplicas: 5
       targetMemoryUtilizationPercentage: 80
       targetCPUUtilizationPercentage: 80
+      # 커밋 직후의 짧은 렌더링 burst에는 늘리지 않도록, 120초 동안 계속 높을 때만 60초에 1개씩 늘린다.
+      # scaleDown은 지정하지 않아 기본값을 쓴다.
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 120
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 60
     extraContainers:
       - name: helmfile
         image: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/github/helmfile/helmfile:v1.2.3
@@ -190,9 +202,10 @@ argo-cd:
         emptyDir: { }
       - name: cmp-tmp
         emptyDir: { }
+    # plugin을 쓰지 않는 Application의 helm template은 이 컨테이너에서 실행된다.
     resources:
       requests:
-        cpu: 100m
+        cpu: 280m
         memory: 256Mi
       limits:
         memory: 256Mi
