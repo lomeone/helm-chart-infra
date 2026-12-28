@@ -2,10 +2,6 @@ apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: istiod
-  {{ with .Values.prometheus.serviceMonitor.selector.matchLabels }}
-  labels:
-    {{ toYaml . | nindent 4 }}
-  {{ end }}
 spec:
   selector:
     matchLabels:
