@@ -1,6 +1,3 @@
-global:
-  cluster: lomeone
-
 # 이미지는 lomeone 계정의 ECR pull-through cache에서 받는다.
 kube-prometheus-stack:
   kube-state-metrics:
