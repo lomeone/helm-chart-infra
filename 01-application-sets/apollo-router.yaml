@@ -1,0 +1,53 @@
+# Apollo Router ApplicationSet. 02-installs/apollo-router/*-values.yaml이 유일한 클러스터 목록이다(클러스터당 파일 하나).
+# 파일마다 Application `apollo-router-<cluster>` 하나를 만든다. router, ExternalSecret, HTTPRoute가 한 chart에 있다.
+# 릴리스가 하나뿐이라 02-installs chart와 클러스터별 ApplicationSet을 두지 않는다.
+# - sync는 수동이다.
+# - releaseName은 router, namespace는 apollo로 고정한다. 리소스 이름과 Deployment selector(app.kubernetes.io/instance)가 의존한다.
+# - 03-components/apollo-router/apollo-router/<cluster>-values.yaml은 필수다(graphRef, API key의 Secrets Manager 이름).
+# - 클러스터 파일을 지우면 Application만 지워지고 클러스터 리소스는 남는다.
+# 삭제 주의: 이 ApplicationSet을 지워야 하면 kubectl delete applicationset -n argo apollo-router --cascade=orphan을 쓴다.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: apollo-router
+  namespace: argo
+  annotations:
+    # project infra를 쓰므로 appprojects(wave 0), namespaces(wave 5), external-secrets(wave 15) 다음에 적용한다.
+    argocd.argoproj.io/sync-wave: "20"
+    # root-infra가 이 ApplicationSet을 지우면 Application도 함께 지워지므로 prune/cascade에서 제외한다.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - git:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        revision: main
+        files:
+          - path: '02-installs/apollo-router/*-values.yaml'
+  template:
+    metadata:
+      name: 'apollo-router-{{.global.cluster}}'
+      labels:
+        helm-chart-infra/component: apollo-router
+        helm-chart-infra/cluster: '{{.global.cluster}}'
+    spec:
+      project: infra
+      destination:
+        name: '{{.global.cluster}}'
+        namespace: apollo
+      source:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        targetRevision: main
+        path: 03-components/apollo-router/apollo-router
+        helm:
+          releaseName: router
+          valueFiles:
+            - '{{.global.cluster}}-values.yaml'
+      syncPolicy:
+        automated:
+          enabled: false
+          prune: false
+          selfHeal: false

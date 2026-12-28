@@ -1,0 +1,22 @@
+# lomeone 클러스터의 Apollo Router 값. 바꾸려면 PR을 올리고, 머지 후 Argo CD에서 apollo-router-lomeone을 sync한다.
+router:
+  managedFederation:
+    # supergraph schema는 git이 아니라 Apollo GraphOS에서 받는다. 여기서는 어느 graph의 어느 variant를 쓰는지 정한다.
+    # subgraph의 schema와 주소는 GraphOS에 publish한 값을 쓴다(rover subgraph publish).
+    graphRef: lomeone-api-gwz4edq@current
+  # GraphOS에 등록된 subgraph 주소를 이 클러스터에서만 바꿀 때 주석을 풀고 쓴다. key는 GraphOS의 subgraph 이름이다.
+  # router:
+  #   configuration:
+  #     override_subgraph_url:
+  #       <subgraph-name>: http://<service>.<namespace>.svc.cluster.local/graphql
+
+externalSecret:
+  # AWS Secrets Manager의 secret 이름(값이 아니다). property api-key를 읽는다.
+  apolloStudioApiKey:
+    secretsManagerName: prod/apollo-studio-api-key
+
+httpRoute:
+  # 켜지 않았다. api.lomeone.com은 지금 lomeone/prod-lomeone-server가 "/" 전체를 받고 있어, 켜면 /graphql만 router로 넘어간다.
+  # router는 "/"에서 GraphQL을 받으므로 켜기 전에 router.router.configuration.supergraph.path도 /graphql로 맞춰야 한다.
+  enabled: false
+  hostname: api.lomeone.com
