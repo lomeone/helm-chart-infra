@@ -1,5 +1,4 @@
 global:
-  cluster: lomeone
   repository: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/github/external-secrets/external-secrets
 
 external-secrets:
