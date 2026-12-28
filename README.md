@@ -47,6 +47,22 @@ helmfile apply -f ./karpenter/helmfile.yaml
 
 Gateway API CRD를 포함해 Argo CD가 배포한다(직접 설치하지 않는다). 설치 대상: `02-installs/istio/<name>-values.yaml`, 릴리스: `02-installs/istio/templates/`, chart/CRD 버전: `02-installs/istio/values.yaml`의 `versions`, values: `03-components/istio/<release>/`(`istio-gateway/<cluster>-values.yaml`은 필수). namespace의 ambient 등록은 `namespaces` 컴포넌트의 `mesh: ambient`로 한다(아래 "Namespace 관리" 참고).
 
+### prometheus-stack
+
+`03-components/prometheus-stack/prometheus-stack` chart 하나이다. release 이름(`prometheus-stack`)과 namespace(`observability`)는 바꾸지 않는다.
+
+- upstream chart `kube-prometheus-stack`을 dependency에 둔다(CRD 포함, `ServerSideApply` 필요). values는 `kube-prometheus-stack` 아래에 쓴다.
+- ECR 이미지 경로는 `lomeone-values.yaml`에 있다. 빼고 렌더링하면 public registry 이미지가 된다.
+- 자체 `ServiceMonitor`는 `templates/`에 있다. istio용 Prometheus는 `istio-addons`가 관리한다.
+- Prometheus는 PVC 없이 동작한다. Pod가 다시 만들어지면 수집한 데이터가 사라진다.
+- **아직 `root-infra` 아래에 있지 않다.** 라이브 Application `prometheus-stack`(git에 정의 없음)은 `main`의 `observability/prometheus-stack`(helmfile)을 읽는다. 옮기기 전까지 그 디렉터리를 지우지 않고, 값을 바꾸려면 두 곳을 함께 고친다.
+
+```bash
+helm dependency build 03-components/prometheus-stack/prometheus-stack
+helm template prometheus-stack 03-components/prometheus-stack/prometheus-stack -n observability --include-crds \
+  -f 03-components/prometheus-stack/prometheus-stack/values.yaml -f 03-components/prometheus-stack/prometheus-stack/lomeone-values.yaml
+```
+
 ### external-dns
 
 ```bash
