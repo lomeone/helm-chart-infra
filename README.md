@@ -63,8 +63,8 @@ Gateway API CRD를 포함해 Argo CD가 배포한다(직접 설치하지 않는�
 - `ClusterSecretStore`는 `templates/`에 있다(`-addons` 릴리스를 따로 두지 않는다). sync-wave `1`이라 CRD와 webhook 다음에 적용된다.
 - IRSA role `ExternalSecretsServiceAccount`는 `IaC`가 관리한다.
 - 설치 대상: `02-installs/external-secrets/<name>-values.yaml`, ApplicationSet: `01-application-sets/external-secrets.yaml`. Application 이름은 `external-secrets-<cluster>`이다. 아래 "Argo CD 구조" 참고.
-- sync는 **수동**이다. diff를 확인하고 sync한다. `--prune`은 CRD와 `ClusterSecretStore`를 지울 수 있고, CRD가 지워지면 모든 `ExternalSecret`도 지워진다.
-- Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다.
+- sync는 **수동**이다. diff를 확인하고 sync한다. `--prune`은 `ClusterSecretStore` 등을 지울 수 있으므로 대상을 확인하기 전에는 쓰지 않는다.
+- Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다. cascade로 지우면 CRD(Argo CD가 tracking하지 않는다)와 `ExternalSecret`은 남지만 controller, webhook, RBAC, `ClusterSecretStore`가 지워져 Secret이 더 이상 갱신되지 않는다.
 - `apollo-router` 브랜치는 Application `apollo-router`도 읽으므로 지우지 않는다.
 
 ```bash
@@ -183,7 +183,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 03-components/<component>/<release>/<cluster>-values.yaml # 필수
 ```
 
-- 클러스터 추가: `global.cluster`를 적은 `*-values.yaml`을 만든다. `<release>/<cluster>-values.yaml`도 함께 만든다(karpenter: IAM role, cluster 이름, SQS queue. prometheus-stack: ECR 이미지 경로). 없으면 PR 검사가 실패하고 Argo CD가 렌더링하지 못한다.
+- 클러스터 추가: `global.cluster`를 적은 `*-values.yaml`을 만든다. `<release>/<cluster>-values.yaml`도 함께 만든다(karpenter: IAM role, cluster 이름, SQS queue. prometheus-stack: ECR 이미지 경로. external-secrets: IAM role, 이미지 경로, store 허용 namespace). 없으면 PR 검사가 실패하고 Argo CD가 렌더링하지 못한다.
 - 클러스터 파일을 지우면 Application `<component>-<cluster>`가 지워진다. 클러스터 리소스는 남는다.
 - chart 버전은 로컬 chart의 `Chart.yaml` dependency다. `versions` override는 없다.
 
