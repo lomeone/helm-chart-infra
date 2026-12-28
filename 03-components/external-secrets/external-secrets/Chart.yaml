@@ -1,9 +1,10 @@
 apiVersion: v2
 name: external-secrets
-description: A helm chart for deploying External Secrets Operator
+description: A helm chart for deploying External Secrets Operator and its secret stores
 type: application
 version: 1.0.0
 dependencies:
   - name: external-secrets
+    alias: external-secrets-operator
     version: 2.6.0
     repository: https://charts.external-secrets.io

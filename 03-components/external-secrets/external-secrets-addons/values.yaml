@@ -1,9 +1,0 @@
-clusterSecretStore:
-  aws:
-    secretsManager:
-      name: aws-secretsmanager
-      region: ap-northeast-2
-      serviceAccountName: external-secrets
-      # 클러스터별 파일에서 지정한다.
-      conditions:
-        - namespaces: []

@@ -1,5 +1,8 @@
 # release name은 external-secrets, namespace는 security-system 이어야 한다(selector, IRSA trust, RBAC가 의존).
-external-secrets:
+external-secrets-operator:
+  # dependency alias가 chart 이름을 바꾸므로, 리소스 이름과 selector를 유지하려면 필요하다.
+  nameOverride: external-secrets
+
   serviceAccount:
     create: true
 
@@ -33,3 +36,13 @@ external-secrets:
         memory: 64Mi
       limits:
         memory: 64Mi
+
+clusterSecretStore:
+  aws:
+    secretsManager:
+      name: aws-secretsmanager
+      region: ap-northeast-2
+      serviceAccountName: external-secrets
+      # 클러스터별 파일에서 지정한다.
+      conditions:
+        - namespaces: []
