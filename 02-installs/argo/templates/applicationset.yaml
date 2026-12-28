@@ -2,7 +2,8 @@
 클러스터 파일의 releases에 적힌 항목만 Application <release>-<cluster>로 만든다. chart 버전은 ../values.yaml의 versions.
 릴리스를 추가하려면(예: argo-workflows) 아래 $catalog, ../values.yaml의 versions, 03-components/argo/<release>/values.yaml을 함께 추가한다.
   releaseName: Helm release 이름. argo-rollouts는 argocd여야 한다(Deployment selector의 app.kubernetes.io/instance이며 바꿀 수 없다).
-RollingSync와 자동 sync는 없다(릴리스끼리 순서 의존이 없고 수동 sync).
+RollingSync는 없다(릴리스끼리 순서 의존이 없다). 자동 sync(selfHeal)이고 prune은 하지 않는다.
+여기의 sync 설정은 모든 릴리스에 적용되므로 릴리스를 추가할 때 자동 sync가 적합한지 확인한다.
 Helm이 채우는 값은 cluster, releases, versions다. 백틱으로 감싼 부분은 Helm이 아니라 ApplicationSet controller가 해석한다.
 */ -}}
 {{- $cluster := required "cluster is required (set by 01-application-sets/argo.yaml)" .Values.cluster -}}
@@ -68,6 +69,12 @@ spec:
           ref: values
       syncPolicy:
         automated:
-          enabled: false
+          enabled: true
           prune: false
-          selfHeal: false
+          selfHeal: true
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
