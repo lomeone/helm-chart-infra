@@ -2,7 +2,6 @@
 karpenter:
   serviceMonitor:
     enabled: true
-    # observability의 Prometheus(prometheus-stack)는 이 label이 있는 ServiceMonitor만 고른다
     additionalLabels:
       release: prometheus-stack
 
