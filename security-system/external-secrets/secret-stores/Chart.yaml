@@ -1,5 +1,0 @@
-apiVersion: v2
-name: external-secrets-secret-stores
-description: A helm chart for deploying External Secrets Secret Stores
-type: application
-version: 1.0.0
