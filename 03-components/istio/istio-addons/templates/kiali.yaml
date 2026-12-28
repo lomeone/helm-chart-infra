@@ -30,7 +30,8 @@ spec:
         username: admin
         password: start
     prometheus:
-      url: http://{{- include "prometheus.name" . }}.istio-system.svc.cluster.local:9090
+      # 공통 Prometheus(prometheus-stack). istio monitor는 이 chart의 templates/prometheus/에 있다.
+      url: http://prometheus-stack-kube-prom-prometheus.observability.svc.cluster.local:9090
     tracing:
       enabled: true
       provider: jaeger

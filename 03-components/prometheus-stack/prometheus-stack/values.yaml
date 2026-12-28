@@ -62,7 +62,7 @@ kube-prometheus-stack:
       limits:
         memory: 64Mi
     prometheusConfigReloader:
-      # operator가 만드는 모든 Prometheus(istio-prometheus 포함)의 config-reloader에 적용
+      # operator가 만드는 모든 Prometheus의 config-reloader에 적용
       resources:
         requests:
           cpu: 10m
@@ -81,6 +81,10 @@ kube-prometheus-stack:
       scrapeClasses:
         - name: plain-http
       enableRemoteWriteReceiver: true
+      # monitor/rule은 infra 리소스만 만든다. label 제한 없이 모든 namespace의 ServiceMonitor, PodMonitor, PrometheusRule을 읽는다.
+      serviceMonitorSelectorNilUsesHelmValues: false
+      podMonitorSelectorNilUsesHelmValues: false
+      ruleSelectorNilUsesHelmValues: false
       resources:
         requests:
           cpu: 100m
