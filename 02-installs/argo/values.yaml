@@ -7,7 +7,7 @@ releases: []
 # 기본 chart 버전. 클러스터별로 다르게 하려면 <name>-values.yaml의 versions.<release>에 적는다.
 # releases에 고를 수 있는 이름은 여기에 버전이 있고 templates/applicationset.yaml에 정의가 있는 것이다.
 versions:
-  argo-rollouts: "2.40.9"
+  argo-rollouts: "2.42.0"
 
 # hub 전용 릴리스. releases로 고르지 않고 01-application-sets/argo.yaml의 list generator가 만들며 values.yaml만 읽는다.
 hubOnlyReleases:
