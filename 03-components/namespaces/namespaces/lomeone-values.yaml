@@ -21,7 +21,6 @@ namespaces:
   istio-gateway: {}
   observability: {}
   security-system: {}
-  crossplane-system: {}
   kube-state-metrics: {}
   arc-runners: {}
   arc-system: {}
