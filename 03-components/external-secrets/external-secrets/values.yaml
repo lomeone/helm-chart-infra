@@ -1,8 +1,5 @@
 # release name은 external-secrets, namespace는 security-system 이어야 한다(selector, IRSA trust, RBAC가 의존).
-external-secrets-operator:
-  # dependency alias가 chart 이름을 바꾸므로, 리소스 이름과 selector를 유지하려면 필요하다.
-  nameOverride: external-secrets
-
+external-secrets:
   serviceAccount:
     create: true
 

@@ -51,7 +51,7 @@ Gateway API CRD를 포함해 Argo CD가 배포한다(직접 설치하지 않는�
 
 `03-components/external-secrets/external-secrets` chart 하나이다. release 이름과 namespace(`security-system`)는 바꾸지 않는다.
 
-- upstream chart `external-secrets`를 alias `external-secrets-operator`로 dependency에 둔다(CRD 포함, `ServerSideApply` 필요). values는 `external-secrets-operator` 아래에 쓴다.
+- upstream chart `external-secrets`를 dependency에 둔다(CRD 포함, `ServerSideApply` 필요). values는 `external-secrets` 아래에 쓴다.
 - `ClusterSecretStore`는 `templates/`에 있다(`-addons` 릴리스를 따로 두지 않는다). sync-wave `1`이라 CRD와 webhook 다음에 적용된다.
 - IRSA role `ExternalSecretsServiceAccount`는 `IaC`가 관리한다.
 - **아직 `root-infra` 아래에 있지 않다.** 라이브 Application `external-secrets`(git에 정의 없음)는 `apollo-router` 브랜치의 helmfile을 읽으므로, 옮기기 전까지 그 브랜치를 지우거나 바꾸지 않는다. 그동안 여기 값을 바꿔도 클러스터에 반영되지 않는다.
