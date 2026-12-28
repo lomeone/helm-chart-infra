@@ -1,0 +1,104 @@
+# 클러스터 전용 값(IAM role, cluster 이름, SQS queue)은 <cluster>-values.yaml에 둔다. 파일이 없으면 배포할 수 없다.
+karpenter:
+  serviceMonitor:
+    enabled: true
+
+  replicas: 1
+
+  podAnnotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+    prometheus.io/path: "/metrics"
+
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: karpenter.sh/nodepool
+                operator: DoesNotExist
+              - key: eks.amazonaws.com/nodegroup
+                operator: In
+                # default_node_group_br: 관리형 노드그룹을 Bottlerocket으로 옮기는 동안 쓰는 임시 이름. 두 이름을 모두 허용한다
+                values: [ "default_node_group", "default_node_group_br" ]
+
+  controller:
+    image:
+      repository: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/ecr-public/karpenter/controller
+    resources:
+      requests:
+        cpu: 50m
+        memory: 512Mi
+      limits:
+        memory: 512Mi
+
+  settings:
+    reservedENIs: "1"
+    featureGates:
+      nodeRepair: true
+      spotToSpotConsolidation: true
+    awsFeatureGates:
+      # EC2NodeClass kubelet 값에 CEL 식을 쓰기 위해 필요 (아래 node.nodeClass.kubelet.maxPods)
+      nodeClassCEL: true
+
+node:
+  nodePool:
+    name: default
+    labels: { }
+    expireAfter: 720h
+    terminationGracePeriod: 10m
+    cilium:
+      enabled: true
+    istio:
+      # startupTaint cni.istio.io/not-ready. istiod(taint.enabled)가 istio-cni와 ztunnel 준비 후 제거한다
+      enabled: true
+    requirements:
+      - key: karpenter.k8s.aws/instance-family
+        operator: In
+        values: [ "t4g" ]
+      - key: karpenter.k8s.aws/instance-cpu
+        operator: In
+        values: [ "2", "4" ]
+      - key: karpenter.k8s.aws/instance-memory
+        operator: In
+        values: [ "4096", "8192", "16384" ]
+      - key: karpenter.sh/capacity-type
+        operator: In
+        values: [ "spot" ]
+      - key: topology.kubernetes.io/zone
+        operator: In
+        values: [ "ap-northeast-2a" ]
+      - key: kubernetes.io/arch
+        operator: In
+        values: [ "arm64" ]
+    disruption:
+      consolidationPolicy: WhenEmptyOrUnderutilized
+      consolidateAfter: 10m
+    limits:
+      cpu: 20
+      memory: 80Gi
+  nodeClass:
+    name: default
+    amiFamily: Bottlerocket
+    amiSelectorTerms:
+      - alias: bottlerocket@v1.72.0
+    # Bottlerocket 은 EBS 가 2개다. Karpenter 1.15.1 기본값과 같은 크기를 명시한다
+    blockDeviceMappings:
+      # OS: 읽기 전용 루트와 설정 파티션. AMI snapshot(2Gi)보다 작을 수 없다
+      - deviceName: /dev/xvda
+        ebs:
+          volumeSize: 6Gi
+          volumeType: gp3
+          encrypted: true
+          deleteOnTermination: true
+      # 데이터: 컨테이너 이미지, 로그, ephemeral storage. AMI snapshot 20Gi가 하한
+      - deviceName: /dev/xvdb
+        ebs:
+          volumeSize: 20Gi
+          volumeType: gp3
+          encrypted: true
+          deleteOnTermination: true
+    kubelet:
+      # VPC CNI prefix mode + 커스텀 네트워킹(primary ENI는 Pod에 사용 안 함) 기준 인스턴스 타입별 계산
+      # podsPerCore는 넣지 않음: vCPU 기준 상한은 이 식에 포함
+      maxPods: "min(110, min(vcpus * 20, ((default_enis - 1) * (ips_per_eni - 1)) * 16 + 2))"
