@@ -1,0 +1,42 @@
+# EKS가 API group metrics.eks.amazonaws.com으로 노출하는 controller-manager, scheduler metric을 수집한다.
+# https://docs.aws.amazon.com/eks/latest/userguide/view-raw-metrics.html
+# - job 이름은 kube-prometheus-stack의 규칙과 dashboard가 쓰는 값이어야 한다.
+# - apiserver endpoint마다 응답이 다르다(leader에만 있는 metric이 있다). Service 주소 하나를 긁으면 연결된
+#   endpoint에 따라 값이 섞이므로, default/kubernetes의 EndpointSlice로 endpoint마다 긁는다.
+# - endpoint 주소는 IP라서 인증서는 serverName(kubernetes)으로 검증한다.
+# - 인증은 control plane scrape class(Pod의 projected token)를 쓴다. token이 나가므로 https만 쓴다.
+# - 권한은 values.yaml의 prometheus.additionalRulesForClusterRole이 준다.
+{{- range $job, $component := dict "kube-controller-manager" "kcm" "kube-scheduler" "ksh" }}
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: {{ $.Release.Name }}-eks-{{ $job }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    # Prometheus의 scrapeConfigSelector가 고르는 label
+    release: {{ $.Release.Name }}
+spec:
+  jobName: {{ $job }}
+  scrapeClass: kube-prometheus-stack-control-plane
+  scheme: HTTPS
+  metricsPath: /apis/metrics.eks.amazonaws.com/v1/{{ $component }}/container/metrics
+  scrapeInterval: 30s
+  tlsConfig:
+    ca:
+      configMap:
+        name: kube-root-ca.crt
+        key: ca.crt
+    serverName: kubernetes
+  kubernetesSDConfigs:
+    - role: EndpointSlice
+      namespaces:
+        names:
+          - default
+  relabelings:
+    - sourceLabels:
+        - __meta_kubernetes_endpointslice_label_kubernetes_io_service_name
+        - __meta_kubernetes_endpointslice_port_name
+      regex: kubernetes;https
+      action: keep
+{{- end }}
