@@ -18,5 +18,7 @@ jobs:
         run: |
           set -euo pipefail
           for f in 02-installs/*/*-values.yaml; do
+            # Chart.yaml이 없는 컴포넌트(karpenter)는 클러스터 목록만 있어 렌더링할 chart가 없다.
+            [ -f "$(dirname "$f")/Chart.yaml" ] || continue
             helm template appset "$(dirname "$f")" -f "$f" --set cluster=ci > /dev/null
           done

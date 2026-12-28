@@ -1,8 +1,0 @@
-clusterSecretStore:
-  aws:
-    secretsManager:
-      name: aws-secretsmanager
-      region: ap-northeast-2
-      serviceAccountName: external-secrets
-      conditions:
-        - namespaces: []

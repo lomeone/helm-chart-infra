@@ -1,0 +1,53 @@
+# Karpenter ApplicationSet. 02-installs/karpenter/*-values.yaml이 유일한 클러스터 목록이다(클러스터당 파일 하나).
+# 파일마다 Application `karpenter-<cluster>` 하나를 만든다. CRD, controller, NodePool, EC2NodeClass가 한 chart에 있다.
+# 릴리스가 하나뿐이라 02-installs chart와 클러스터별 ApplicationSet을 두지 않는다.
+# - sync는 수동이다. RollingSync는 controller가 sync를 직접 실행하므로 넣지 않는다.
+# - releaseName은 karpenter로 고정한다. Deployment selector의 app.kubernetes.io/instance이며 바꿀 수 없다.
+# - 03-components/karpenter/karpenter/<cluster>-values.yaml은 필수다(IAM role, cluster 이름, SQS queue). 없으면 렌더링 에러가 난다.
+# - 클러스터 파일을 지우면 Application만 지워지고 클러스터 리소스는 남는다.
+# 삭제 주의: 이 ApplicationSet을 지워야 하면 kubectl delete applicationset -n argo karpenter --cascade=orphan을 쓴다.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: karpenter
+  namespace: argo
+  annotations:
+    # project infra, bootstrap을 쓰므로 appprojects(wave 0) 다음에 적용한다.
+    argocd.argoproj.io/sync-wave: "15"
+    # root-infra가 이 ApplicationSet을 지우면 Application도 함께 지워지므로 prune/cascade에서 제외한다.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - git:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        revision: main
+        files:
+          - path: '02-installs/karpenter/*-values.yaml'
+  template:
+    metadata:
+      name: 'karpenter-{{.global.cluster}}'
+      labels:
+        helm-chart-infra/component: karpenter
+        helm-chart-infra/cluster: '{{.global.cluster}}'
+    spec:
+      project: infra
+      destination:
+        name: '{{.global.cluster}}'
+        namespace: kube-system
+      source:
+        repoURL: https://github.com/lomeone/helm-chart-infra.git
+        targetRevision: main
+        path: 03-components/karpenter/karpenter
+        helm:
+          releaseName: karpenter
+          valueFiles:
+            - '{{.global.cluster}}-values.yaml'
+      syncPolicy:
+        automated:
+          enabled: false
+          prune: false
+          selfHeal: false
