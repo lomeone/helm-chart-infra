@@ -55,6 +55,26 @@ argocd app sync karpenter-lomeone
 - Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다.
 - 루트의 `karpenter/`는 이전 경로의 사본이다. 옛 Application `karpenter`를 지운 뒤 별도 PR에서 삭제한다.
 
+### aws-load-balancer-controller
+
+`03-components/aws-load-balancer-controller/aws-load-balancer-controller` chart 하나이다. release 이름과 namespace(`kube-system`)는 바꾸지 않는다(리소스 이름과 selector).
+
+- upstream chart `aws-load-balancer-controller`를 dependency에 둔다(CRD 포함). values는 `aws-load-balancer-controller` 아래에 쓴다. 클러스터별 값(cluster 이름, region, VPC ID, IAM role, 이미지 경로)은 `lomeone-values.yaml`에 있다.
+- IAM role과 policy는 `lomeone/IaC`의 `aws/accounts/prod/global/iam-service_accounts.tf`가 관리한다. 버전을 올릴 때 새 권한이 필요하면 `global` workspace에 먼저 apply한다.
+- 설치 대상: `02-installs/aws-load-balancer-controller/<name>-values.yaml`, ApplicationSet: `01-application-sets/aws-load-balancer-controller.yaml`. Application 이름은 `aws-load-balancer-controller-<cluster>`이다.
+- sync는 **수동**이고 `--prune`을 쓰지 않는다. CRD를 지우면 `TargetGroupBinding`이 지워져 load balancer target 등록이 풀린다. Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다.
+- webhook 인증서는 렌더할 때마다 새로 만들어진다. `ignoreDifferences`와 `RespectIgnoreDifferences=true`로 live의 Secret `aws-load-balancer-tls`와 `caBundle`을 유지한다. **Secret만 지우거나 webhook 설정만 지우지 않는다.** 다시 sync하면 새 인증서와 옛 `caBundle`이 어긋나 Service 생성이 실패한다.
+- chart 업그레이드로 webhook이 새로 생기면 그 항목의 `caBundle`은 빈 값이 되어 해당 요청이 실패한다(3.3.0 → 3.8.0은 `quiccidmount`가 추가된다). sync 전에 처리 방법을 정한다.
+
+```bash
+argocd app diff aws-load-balancer-controller-lomeone
+argocd app sync aws-load-balancer-controller-lomeone
+# sync 뒤: Secret의 ca.crt와 모든 caBundle이 같아야 한다(불일치 수가 0)
+ca=$(kubectl get secret -n kube-system aws-load-balancer-tls -o jsonpath='{.data.ca\.crt}')
+kubectl get mutatingwebhookconfiguration/aws-load-balancer-webhook validatingwebhookconfiguration/aws-load-balancer-webhook \
+  -o jsonpath='{range .items[*].webhooks[*]}{.clientConfig.caBundle}{"\n"}{end}' | grep -cvxF "$ca"
+```
+
 ### istio (For service mesh)
 
 Gateway API CRD를 포함해 Argo CD가 배포한다(직접 설치하지 않는다). 설치 대상: `02-installs/istio/<name>-values.yaml`, 릴리스: `02-installs/istio/templates/`, chart/CRD 버전: `02-installs/istio/values.yaml`의 `versions`, values: `03-components/istio/<release>/`(`istio-gateway/<cluster>-values.yaml`은 필수). namespace의 ambient 등록은 `namespaces` 컴포넌트의 `mesh: ambient`로 한다(아래 "Namespace 관리" 참고).
@@ -160,7 +180,7 @@ ApplicationSet `argo`가 `02-installs/argo/<name>-values.yaml`마다 Application
 ```
 00-root-app/          # 최초 1회 수동 적용: kubectl apply -f ./00-root-app/ (bootstrap-project.yaml, root-infra.yaml)
 01-application-sets/  # 컴포넌트별 ApplicationSet. 릴리스 목록, 배포 순서(wave), 기본 chart 버전, source 종류(helm|local|git)를 정의
-02-installs/          # 설치 대상 클러스터 목록(apollo-router, argo, cilium, external-secrets, istio, karpenter, olm, prometheus-stack)과 클러스터별 ApplicationSet chart(apollo-router, external-secrets, karpenter, prometheus-stack 제외)
+02-installs/          # 설치 대상 클러스터 목록(apollo-router, argo, aws-load-balancer-controller, cilium, external-secrets, istio, karpenter, olm, prometheus-stack)과 클러스터별 ApplicationSet chart(apollo-router, aws-load-balancer-controller, external-secrets, karpenter, prometheus-stack 제외)
 03-components/        # 컴포넌트별 릴리스 디렉터리 (values / 로컬 chart)
 ```
 
@@ -185,7 +205,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
   <release>/<cluster>-values.yaml     # 선택. 없으면 공통 values로 설치한다
 ```
 
-- 클러스터 추가(apollo-router, external-secrets, karpenter, prometheus-stack은 아래 별도 항목): `02-installs/<component>/`에 `global.cluster`를 적은 `*-values.yaml`을 만든다. 파일 이름은 `-values.yaml`로 끝나면 자유다. 컴포넌트의 모든 릴리스가 배포된다. 예외로 `argo`는 파일의 `releases`에 적은 항목만 배포하고, RollingSync를 쓰지 않는다.
+- 클러스터 추가(apollo-router, aws-load-balancer-controller, external-secrets, karpenter, prometheus-stack은 아래 별도 항목): `02-installs/<component>/`에 `global.cluster`를 적은 `*-values.yaml`을 만든다. 파일 이름은 `-values.yaml`로 끝나면 자유다. 컴포넌트의 모든 릴리스가 배포된다. 예외로 `argo`는 파일의 `releases`에 적은 항목만 배포하고, RollingSync를 쓰지 않는다.
 - `<release>/` 아래 파일 이름은 반드시 `<cluster>-values.yaml`(클러스터 이름과 동일)이다. 다르면 읽히지 않는다. `global.cluster`는 쓰지 않는다.
 - 클러스터 파일이 없으면 안 되는 릴리스는 `02-installs/<component>/values.yaml`의 `requiredClusterValues`에 적는다. 파일이 없으면 Argo CD가 렌더링 에러를 내고 sync하지 않는다.
 - 클러스터 제거: `02-installs/<component>/`의 클러스터 파일을 지우면 Application `<component>-<cluster>-appset`만 없어진다. **ApplicationSet `<component>-<cluster>-appset`과 컴포넌트 Application은 남아 `main`의 변경을 계속 배포한다.** 멈추려면 `kubectl delete applicationset -n argo <component>-<cluster>-appset`을 실행한다(클러스터 리소스는 남는다).
@@ -194,7 +214,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 - **RollingSync는 wave 순서를 보장하지 않는다.** Application마다 따로 감지한 revision으로 판단하므로, 뒤 wave가 새 커밋을 먼저 감지하면 앞 wave를 기다리지 않는다. 순서가 필요한 변경(CRD -> 본체 등)은 PR을 나눠 앞 릴리스가 Synced/Healthy가 된 것을 확인하고 다음을 머지한다.
 - **Application 정의만 바꾸는 변경**(버전, `02-installs/<component>/templates`): RollingSync가 새 정의로 비교하기 전에 완료로 처리해 sync 없이 OutOfSync로 남을 수 있다. 머지 후 OutOfSync가 남으면 wave 순서대로 수동 sync한다.
 
-**`02-installs/`에 클러스터 목록만 있는 컴포넌트** (apollo-router, external-secrets, karpenter, prometheus-stack. 릴리스가 하나라 ApplicationSet 하나가 Application을 직접 만든다)
+**`02-installs/`에 클러스터 목록만 있는 컴포넌트** (apollo-router, aws-load-balancer-controller, external-secrets, karpenter, prometheus-stack. 릴리스가 하나라 ApplicationSet 하나가 Application을 직접 만든다)
 
 ```
 ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/<component>/*-values.yaml 마다
@@ -205,7 +225,7 @@ ApplicationSet <component> (01-application-sets/<component>.yaml)   02-installs/
 03-components/<component>/<release>/<cluster>-values.yaml # 필수
 ```
 
-- 클러스터 추가: `global.cluster`를 적은 `*-values.yaml`을 만든다. `<release>/<cluster>-values.yaml`도 함께 만든다(karpenter: IAM role, cluster 이름, SQS queue. prometheus-stack: ECR 이미지 경로. external-secrets: IAM role, 이미지 경로, store 허용 namespace. apollo-router: graphRef, API key의 Secrets Manager 이름). 없으면 PR 검사가 실패하고 Argo CD가 렌더링하지 못한다.
+- 클러스터 추가: `global.cluster`를 적은 `*-values.yaml`을 만든다. `<release>/<cluster>-values.yaml`도 함께 만든다(karpenter: IAM role, cluster 이름, SQS queue. prometheus-stack: ECR 이미지 경로. external-secrets: IAM role, 이미지 경로, store 허용 namespace. aws-load-balancer-controller: cluster 이름, VPC ID, IAM role, 이미지 경로. apollo-router: graphRef, API key의 Secrets Manager 이름). 없으면 PR 검사가 실패하고 Argo CD가 렌더링하지 못한다.
 - 클러스터 파일을 지우면 Application `<component>-<cluster>`가 지워진다. 클러스터 리소스는 남는다.
 - chart 버전은 로컬 chart의 `Chart.yaml` dependency다. `versions` override는 없다.
 

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: aws-load-balancer-controller
+description: A helm chart for deploying AWS Load Balancer Controller
+type: application
+version: 1.0.0
+dependencies:
+  - name: aws-load-balancer-controller
+    version: 3.3.0
+    repository: https://aws.github.io/eks-charts

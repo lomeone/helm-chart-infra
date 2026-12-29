@@ -1,0 +1,11 @@
+aws-load-balancer-controller:
+  clusterName: lomeone-eks
+  region: ap-northeast-2
+  vpcId: vpc-027bf3c33f5d1614c
+
+  image:
+    repository: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/ecr-public/eks/aws-load-balancer-controller
+
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::396428372646:role/AWSLoadBalancerControllerRole-lomeone-eks
