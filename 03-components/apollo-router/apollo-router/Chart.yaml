@@ -5,5 +5,5 @@ type: application
 version: 1.0.0
 dependencies:
   - name: router
-    version: 2.14.0
+    version: 2.19.2
     repository: oci://ghcr.io/apollographql/helm-charts
