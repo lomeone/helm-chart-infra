@@ -90,7 +90,7 @@ helm template external-secrets 03-components/external-secrets/external-secrets -
 - Prometheus는 label 제한 없이 모든 namespace의 `ServiceMonitor`, `PodMonitor`, `PrometheusRule`을 읽는다. monitor/rule은 해당 컴포넌트가 관리한다(istio는 `istio-addons`).
 - EKS control plane: controller-manager와 scheduler는 Pod가 보이지 않으므로 `metrics.eks.amazonaws.com` API를 `ScrapeConfig`(chart의 `templates/`)로 수집한다. etcd는 수집하지 않는다.
 - 설치 대상: `02-installs/prometheus-stack/<name>-values.yaml`, ApplicationSet: `01-application-sets/prometheus-stack.yaml`. 아래 "Argo CD 구조" 참고.
-- sync는 **자동**(prune, selfHeal)이다. `main`에 머지하면 바로 반영되고 git에서 지운 리소스는 클러스터에서도 지워진다. CRD는 Argo CD(v3.4.2)가 tracking을 붙이지 않아 prune 대상이 아니다(Argo CD를 올릴 때 다시 확인한다). 머지 전에 렌더링 diff로 삭제되는 리소스와 pod template 변경을 확인한다.
+- sync는 **자동**(prune, selfHeal)이다. `main`에 머지하면 바로 반영되고 git에서 지운 리소스는 클러스터에서도 지워진다. CRD는 Argo CD(v3.6.7)가 tracking을 붙이지 않아 prune 대상이 아니다(repo-server 코드에서 확인. Argo CD를 올릴 때 다시 확인한다). 머지 전에 렌더링 diff로 삭제되는 리소스와 pod template 변경을 확인한다.
 - Prometheus에 PVC가 없으므로 Pod가 다시 만들어지는 변경(버전, 이미지, resources 등)은 머지 시점에 수집 데이터를 잃는다. 반영 시점은 머지 시점으로 정한다. revert해도 데이터는 복구되지 않는다.
 - 자동 sync가 재시도까지 실패하면 원인을 고치는 커밋을 머지하거나 `argocd app sync prometheus-stack-lomeone`을 실행한다. live를 직접 고치거나 Application의 sync 설정을 꺼도 다시 덮어쓰므로 중지와 롤백도 git 변경으로 한다.
 - Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다.
