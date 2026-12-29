@@ -60,7 +60,7 @@ argocd app sync karpenter-lomeone
 `03-components/aws-load-balancer-controller/aws-load-balancer-controller` chart 하나이다. release 이름과 namespace(`kube-system`)는 바꾸지 않는다(리소스 이름과 selector).
 
 - upstream chart `aws-load-balancer-controller`를 dependency에 둔다(CRD 포함). values는 `aws-load-balancer-controller` 아래에 쓴다. 클러스터별 값(cluster 이름, region, VPC ID, IAM role, 이미지 경로)은 `lomeone-values.yaml`에 있다.
-- IAM role과 policy는 `IaC-modules`가 관리한다. 버전을 올릴 때 새 권한이 필요하면 먼저 apply한다.
+- IAM role과 policy는 `lomeone/IaC`의 `aws/accounts/prod/global/iam-service_accounts.tf`가 관리한다. 버전을 올릴 때 새 권한이 필요하면 `global` workspace에 먼저 apply한다.
 - 설치 대상: `02-installs/aws-load-balancer-controller/<name>-values.yaml`, ApplicationSet: `01-application-sets/aws-load-balancer-controller.yaml`. Application 이름은 `aws-load-balancer-controller-<cluster>`이다.
 - sync는 **수동**이고 `--prune`을 쓰지 않는다. CRD를 지우면 `TargetGroupBinding`이 지워져 load balancer target 등록이 풀린다. Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다.
 - webhook 인증서는 렌더할 때마다 새로 만들어진다. `ignoreDifferences`와 `RespectIgnoreDifferences=true`로 live의 Secret `aws-load-balancer-tls`와 `caBundle`을 유지한다. **Secret만 지우거나 webhook 설정만 지우지 않는다.** 다시 sync하면 새 인증서와 옛 `caBundle`이 어긋나 Service 생성이 실패한다.
