@@ -27,6 +27,7 @@ bpf:
 # bpf.masquerade 설정: eBPF 기반 SNAT 활성화(NodePort 활설화 필수)
 nodePort:
   enabled: true               # NodePort 서비스에 대한 eBPF 기반 처리 활성화
+  addresses: []
 
 # Cilium 설정: eBPF 소켓 로드 밸런싱
 socketLB:
@@ -173,3 +174,11 @@ prometheus:
 # 디버깅 로깅 수준 (선택)
 debug:
   enabled: true
+  # 아래 debug.verbose, nodePort.addresses, policyCIDRMatchMode, k8s.apiServerURLs는 chart 기본값이 null이다.
+  # Helm 4(Argo CD 3.5+)는 null 기본값 key를 지워 Helm 3과 렌더 결과가 달라지므로 빈 값을 명시한다.
+  verbose: ""
+
+# 위 debug의 설명 참고. apiServerURLs는 cilium-config에 빈 key(k8s-api-server-urls)가 하나 생긴다.
+policyCIDRMatchMode: []
+k8s:
+  apiServerURLs: ""
