@@ -26,6 +26,8 @@ spec:
       kind: ConfigMap
       name: {{ .Values.gatewayName }}-options
   {{- end }}
+  # 주의: protocol HTTPS/TLS listener(종료, passthrough)를 추가하면 istio-addons의 EnvoyFilter proxy-protocol도 같은 PR에서 고친다.
+  # 그대로 두면 tls_inspector가 proxy_protocol보다 앞에 와서 SNI 매칭이 깨진다. 이유와 확인 방법은 그 파일의 주석 참고.
   listeners:
     {{- range .Values.hostNames }}
     - name: {{ . }}-http
