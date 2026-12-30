@@ -65,6 +65,7 @@ argocd app sync karpenter-lomeone
 - sync는 **수동**이고 `--prune`을 쓰지 않는다. CRD를 지우면 `TargetGroupBinding`이 지워져 load balancer target 등록이 풀린다. Application을 지울 때는 `--cascade=false`(UI는 Non-cascading)를 쓴다.
 - webhook 인증서는 렌더할 때마다 새로 만들어진다. `ignoreDifferences`와 `RespectIgnoreDifferences=true`로 live의 Secret `aws-load-balancer-tls`와 `caBundle`을 유지한다. **Secret만 지우거나 webhook 설정만 지우지 않는다.** 다시 sync하면 새 인증서와 옛 `caBundle`이 어긋나, 아래 Job이 맞추고 controller가 새 인증서를 읽기 전까지 Service 생성이 실패한다.
 - chart 업그레이드로 webhook이 새로 생기면 그 항목의 `caBundle`은 비게 된다(3.8.0의 `quiccidmount`). PostSync Job `aws-load-balancer-cabundle-sync`(`templates/cabundle-sync.yaml`)가 `caBundle`을 Secret의 `ca.crt`에 맞춘다. 일부 리소스만 고르는 sync(`--resource`)에서는 hook이 실행되지 않으므로 아래 명령으로 확인한다.
+- **auto-sync를 켤 때 `selfHeal`은 켜지 않는다.** selfHeal sync는 Synced가 아닌 리소스만 지정하는 sync라 PostSync hook을 건너뛴다. 지워진 webhook 설정이나 Secret이 selfHeal로 되살아나면 `caBundle`이 Secret의 `ca.crt`와 어긋난 채 남고(`ignoreDifferences`라 Synced로 보인다), Service 생성 등이 실패할 수 있다. 복구는 리소스를 지정하지 않는 전체 sync(`argocd app sync aws-load-balancer-controller-<cluster>`)다.
 - CRD는 chart의 `crds/`에 있고 Argo CD sync가 갱신한다. chart 3.5.0부터 `gateway.k8s.aws`의 CRD 3개는 저장 버전이 `v1`이라, 한 번 올린 뒤에는 `v1`이 없는 3.4 이하의 CRD로 되돌릴 수 없다.
 
 ```bash
