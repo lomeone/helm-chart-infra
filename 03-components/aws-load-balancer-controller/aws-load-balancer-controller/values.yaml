@@ -1,6 +1,15 @@
 # 클러스터 전용 값(cluster 이름, VPC, IAM role, 이미지 경로)은 <cluster>-values.yaml에 둔다. 파일이 없으면 배포할 수 없다.
 # upstream chart aws-load-balancer-controller의 values는 aws-load-balancer-controller 아래에 쓴다.
 # IAM role과 policy는 Terraform(lomeone/IaC aws/accounts/prod/global/iam-service_accounts.tf)이 관리한다. 버전을 올릴 때 필요한 새 권한은 global workspace에 먼저 apply한다.
+# templates/cabundle-sync.yaml의 PostSync Job. image는 <cluster>-values.yaml에 둔다.
+caBundleSync:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
 aws-load-balancer-controller:
   autoscaling:
     enabled: true

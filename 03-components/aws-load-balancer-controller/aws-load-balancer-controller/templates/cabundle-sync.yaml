@@ -1,0 +1,127 @@
+# webhook의 caBundle을 Secret aws-load-balancer-tls의 ca.crt에 맞추는 PostSync hook이다.
+# Argo CD는 live의 caBundle을 유지하므로(ApplicationSet의 ignoreDifferences) chart 업그레이드로 새로 생긴 webhook은 빈 caBundle이 된다.
+# 렌더마다 CA가 새로 만들어져 렌더 결과의 값은 쓸 수 없다. 기준은 controller가 인증서를 읽는 Secret이다.
+# 값이 이미 같으면 아무것도 바꾸지 않는다. 일부 리소스만 고르는 sync(--resource)에서는 hook이 실행되지 않는다.
+{{- $name := "aws-load-balancer-cabundle-sync" }}
+{{- $webhookConfig := "aws-load-balancer-webhook" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+rules:
+  - apiGroups: ["admissionregistration.k8s.io"]
+    resources: ["mutatingwebhookconfigurations", "validatingwebhookconfigurations"]
+    resourceNames: [{{ $webhookConfig | quote }}]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $name }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: true
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: sync
+          image: {{ required "caBundleSync.image는 <cluster>-values.yaml에 적는다" .Values.caBundleSync.image | quote }}
+          command: ["python", "-I", "-c"]
+          args:
+            - |
+              import base64, json, os, ssl, sys, urllib.request
+
+              sa = "/var/run/secrets/kubernetes.io/serviceaccount"
+              api = "https://kubernetes.default.svc/apis/admissionregistration.k8s.io/v1"
+              name = os.environ["WEBHOOK_CONFIG"]
+
+              with open("/ca/ca.crt", "rb") as f:
+                  want = base64.b64encode(f.read()).decode()
+              if not want:
+                  sys.exit("ca.crt is empty")
+              with open(sa + "/token") as f:
+                  token = f.read().strip()
+              ctx = ssl.create_default_context(cafile=sa + "/ca.crt")
+              # Python 3.13부터 기본인 strict 검사는 일부 클러스터 CA를 거부한다.
+              ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
+
+              def call(method, url, body=None):
+                  headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+                  data = None
+                  if body is not None:
+                      headers["Content-Type"] = "application/json-patch+json"
+                      data = json.dumps(body).encode()
+                  req = urllib.request.Request(url, data=data, headers=headers, method=method)
+                  with urllib.request.urlopen(req, context=ctx, timeout=30) as res:
+                      return json.load(res)
+
+              for resource in ("mutatingwebhookconfigurations", "validatingwebhookconfigurations"):
+                  url = f"{api}/{resource}/{name}"
+                  patch = []
+                  for i, webhook in enumerate(call("GET", url)["webhooks"]):
+                      if webhook["clientConfig"].get("caBundle") != want:
+                          patch.append({"op": "test", "path": f"/webhooks/{i}/name", "value": webhook["name"]})
+                          patch.append({"op": "add", "path": f"/webhooks/{i}/clientConfig/caBundle", "value": want})
+                          print(f"{resource}: set caBundle of {webhook['name']}")
+                  if patch:
+                      call("PATCH", url, patch)
+                  else:
+                      print(f"{resource}: caBundle already matches")
+          env:
+            - name: WEBHOOK_CONFIG
+              value: {{ $webhookConfig | quote }}
+          volumeMounts:
+            - name: ca
+              mountPath: /ca
+              readOnly: true
+          resources:
+            {{- toYaml .Values.caBundleSync.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: ca
+          secret:
+            # 인증서와 key는 mount하지 않는다.
+            secretName: aws-load-balancer-tls
+            items:
+              - key: ca.crt
+                path: ca.crt

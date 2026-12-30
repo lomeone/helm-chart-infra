@@ -5,7 +5,8 @@
 # - releaseName은 aws-load-balancer-controller, namespace는 kube-system으로 고정한다. 리소스 이름과 Deployment selector가 의존한다.
 # - webhook 인증서: chart가 렌더할 때마다 새 CA와 인증서를 만든다(cert-manager 없음, Argo CD 렌더에서는 lookup이 동작하지 않는다).
 #   ignoreDifferences + RespectIgnoreDifferences=true로 live의 Secret data와 caBundle을 유지한다.
-#   chart 업그레이드로 webhook이 새로 생기면 그 항목의 caBundle은 빈 값이 된다. README의 aws-load-balancer-controller 항목을 따른다.
+#   chart 업그레이드로 webhook이 새로 생기면 그 항목의 caBundle은 빈 값이 된다. wrapper chart의 PostSync Job(templates/cabundle-sync.yaml)이 채운다.
+#   selfHeal sync는 PostSync hook을 건너뛰므로 auto-sync를 켜더라도 selfHeal은 켜지 않는다. 복구는 전체 sync다(README).
 # - 클러스터 파일을 지우면 Application만 지워지고 클러스터 리소스는 남는다.
 # 삭제 주의: 이 ApplicationSet을 지워야 하면 kubectl delete applicationset -n argo aws-load-balancer-controller --cascade=orphan을 쓴다.
 apiVersion: argoproj.io/v1alpha1

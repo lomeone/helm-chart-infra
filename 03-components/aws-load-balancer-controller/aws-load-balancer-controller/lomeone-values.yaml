@@ -1,3 +1,6 @@
+caBundleSync:
+  image: 396428372646.dkr.ecr.ap-northeast-2.amazonaws.com/ecr-public/docker/library/python:3.14.11-alpine3.25
+
 aws-load-balancer-controller:
   clusterName: lomeone-eks
   region: ap-northeast-2
